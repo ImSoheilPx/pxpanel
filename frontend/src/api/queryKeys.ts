@@ -54,12 +54,6 @@ export const keys = {
       entries: (file: string, code: string, query: string, offset: number, limit: number) =>
         ['xray', 'geodata', 'entries', file, code, query, offset, limit] as const,
     },
-    vpnOutbounds: {
-      root: () => ['xray', 'vpnOutbounds'] as const,
-      list: () => ['xray', 'vpnOutbounds', 'list'] as const,
-      kinds: () => ['xray', 'vpnOutbounds', 'kinds'] as const,
-      sshList: () => ['xray', 'vpnOutbounds', 'ssh'] as const,
-    },
   },
   vpn: {
     root: () => ['vpn'] as const,

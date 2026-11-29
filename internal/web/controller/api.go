@@ -262,7 +262,6 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 	NewVpnAdminsController(api)
 	NewVpnResellerController(api)
 	NewVpnCoreController(api)
-	NewVpnOutboundController(api.Group("/xray"))
 
 	// Extra routes
 	api.POST("/backuptotgbot", a.BackuptoTgbot)

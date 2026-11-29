@@ -28,6 +28,8 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/util/common"
 	"github.com/ImSoheilPx/pxpanel/internal/util/cronspec"
 	"github.com/ImSoheilPx/pxpanel/internal/util/sys"
+	"github.com/ImSoheilPx/pxpanel/internal/vpn/coresettings"
+	"github.com/ImSoheilPx/pxpanel/internal/vpn/mtprotoweb"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/vpnout"
 	"github.com/ImSoheilPx/pxpanel/internal/web/controller"
 	"github.com/ImSoheilPx/pxpanel/internal/web/job"
@@ -333,6 +335,18 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	// put its TPROXY rules and netdevs in place before the core reads its
 	// config).
 	controller.WireVpnStack(false)
+
+	// The mtproto-web relay sidecar is in-binary (like the SSH gateway), and
+	// its boot reconcile mirrors the SSH gateway's InitSsh: bind one bridge
+	// listener per enabled inbound. WireVpnStack lives in vpn_wire.go, which
+	// other waves share, so the boot call lives here beside it; the
+	// operator's manual-stop latch is honored identically.
+	if coresettings.CoreManuallyStopped("mtproto-web") {
+		logger.Info("MTProto-Web: is manually stopped; skipping the boot reconcile until it is started again")
+	} else {
+		var mtprotoWebSvc mtprotoweb.MtprotoWebService
+		mtprotoWebSvc.InitMtprotoWeb()
+	}
 
 	if restartXray {
 		err := s.xrayService.RestartXray(true)

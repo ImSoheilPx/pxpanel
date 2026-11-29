@@ -147,3 +147,32 @@
 .link-row-title-anchor:hover {
   text-decoration-color: var(--ant-color-primary);
 }
+
+/* Mobile: the modal fills the viewport (width 100vw / top 0 set inline), so the
+   body must scroll internally and the label column must give its width back to
+   the values instead of forcing a horizontal overflow. */
+@media (max-width: 768px) {
+  .client-info-modal .ant-modal-body {
+    max-height: calc(100vh - 60px);
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .client-info-modal .info-table td:first-child {
+    width: 96px;
+    white-space: normal;
+  }
+
+  .client-info-modal .info-table td:last-child {
+    min-width: 0;
+    word-break: break-word;
+  }
+
+  .client-info-modal .link-row {
+    flex-wrap: wrap;
+  }
+
+  .client-info-modal .link-row-actions {
+    flex-wrap: wrap;
+  }
+}

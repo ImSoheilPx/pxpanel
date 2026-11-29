@@ -116,7 +116,117 @@ type sshSettings struct {
 	// the SSH server never reads it. Mirrors wg-c.
 	ExternalProxy []sshExternalProxy `json:"externalProxy"`
 
+	// --- extra inbound settings (v1.0.22) ---
+	// Everything below tunes the in-binary gateway's connection hygiene. Each one is
+	// snapshotted into the bound listener (sshServer.policy) and enforced per
+	// connection from there; a change REBINDS the listener (see reconcile), so a
+	// value is either fully in effect or not at all — never half-applied to
+	// connections that happened to be live when the operator saved.
+	//
+	// The counts and timeouts follow OpenSSH's own knobs so an operator's intuition
+	// transfers: keepaliveInterval/keepaliveCountMax are ClientAliveInterval/Count,
+	// maxSessions is MaxSessions, idleTimeout is a strict idle disconnect, and
+	// loginGraceTime is LoginGraceTime.
+
+	// KeepaliveInterval, in seconds, is how often the SERVER probes each connection
+	// with a keepalive@openssh.com global request (want-reply), so a client that
+	// vanished without a FIN (dropped NAT mapping, killed device) is noticed within
+	// KeepaliveCountMax probes instead of lingering until the TCP stack gives up.
+	// 0 (default) = off. Replies, success or failure, count as alive.
+	KeepaliveInterval int `json:"keepaliveInterval"` // 0 = off, else 1..86400
+	// KeepaliveCountMax is how many consecutive UNANSWERED probes drop the
+	// connection. 0/absent = the OpenSSH default of 3.
+	KeepaliveCountMax int `json:"keepaliveCountMax"` // 0 = default (3), else 1..64
+	// MaxSessions caps the concurrent direct-tcpip channels on ONE client
+	// connection; excess channel opens are refused (administratively prohibited).
+	// This gateway serves no session channels, so this is a direct cap on how many
+	// parallel forwards one device may hold. 0 (default) = unlimited.
+	MaxSessions int `json:"maxSessions"` // 0 = unlimited, else 1..1024
+	// IdleTimeout, in seconds, closes a connection whose CHANNELS saw no traffic
+	// for that long (keepalive probes are not traffic). 0 (default) = off.
+	IdleTimeout int `json:"idleTimeout"` // 0 = off, else 1..86400
+	// LoginGraceTime, in seconds, drops a TCP connection that has not finished
+	// authenticating within that window. 0/absent = the default 30. Replaces the
+	// hardcoded 20-second handshake deadline the gateway first shipped with.
+	LoginGraceTime int `json:"loginGraceTime"` // 0 = default (30), else 1..3600
+	// Banner/BannerEnable: an operator text served to the client before
+	// authentication (ServerConfig.BannerCallback). Empty or disabled serves
+	// nothing. Mirrors OpenSSH's Banner, not a legal notice requirement — the
+	// enable switch exists so the text can stay typed in while muted.
+	Banner       string `json:"banner"` // served verbatim when BannerEnable
+	BannerEnable bool   `json:"bannerEnable"`
+
 	Clients []sshClient `json:"clients"`
+}
+
+// Listener-affecting settings defaults, in one place so the validator, the
+// snapshot and the docs cannot drift apart.
+const (
+	// sshDefaultKeepaliveCountMax: OpenSSH drops after 3 unanswered probes.
+	sshDefaultKeepaliveCountMax = 3
+	// sshDefaultLoginGraceTime: OpenSSH's LoginGraceTime default.
+	sshDefaultLoginGraceTime = 30
+	// sshMaxBannerBytes bounds the banner text; it travels on the wire before auth
+	// and a megabyte of it would be an amplification vector, not a notice.
+	sshMaxBannerBytes = 4096
+)
+
+// sshPolicy is the listener-affecting slice of sshSettings, defaults resolved. It
+// is a plain struct of scalars on purpose: sshServer holds a snapshot and
+// reconcile compares it with ==, so "did a settings change rebind the listener"
+// is one comparison, not a field-by-field review that silently rots.
+type sshPolicy struct {
+	keepaliveInterval int // seconds, 0 = off
+	keepaliveCountMax int // consecutive misses before drop
+	maxSessions       int // concurrent direct-tcpip channels, 0 = unlimited
+	idleTimeout       int // seconds, 0 = off
+	loginGraceTime    int // seconds
+	banner            string
+	bannerEnable      bool
+}
+
+// policyFromSettings resolves an sshSettings' listener-affecting fields into the
+// snapshot the server enforces. Absent values become their documented defaults;
+// negative values are clamped to their off/default reading rather than trusted
+// (the validator refuses them, but a settings blob can also arrive by import or
+// restore, and a negative that reached enforcement would break the time math).
+func policyFromSettings(st *sshSettings) sshPolicy {
+	p := sshPolicy{
+		keepaliveInterval: st.KeepaliveInterval,
+		keepaliveCountMax: st.KeepaliveCountMax,
+		maxSessions:       st.MaxSessions,
+		idleTimeout:       st.IdleTimeout,
+		loginGraceTime:    st.LoginGraceTime,
+		banner:            st.Banner,
+		bannerEnable:      st.BannerEnable,
+	}
+	if p.keepaliveInterval < 0 {
+		p.keepaliveInterval = 0
+	}
+	if p.keepaliveCountMax <= 0 {
+		p.keepaliveCountMax = sshDefaultKeepaliveCountMax
+	}
+	if p.maxSessions < 0 {
+		p.maxSessions = 0
+	}
+	if p.idleTimeout < 0 {
+		p.idleTimeout = 0
+	}
+	if p.loginGraceTime <= 0 {
+		p.loginGraceTime = sshDefaultLoginGraceTime
+	}
+	return p
+}
+
+// bannerText is the banner the listener should serve, and whether one should be
+// served at all. The enable switch alone is not enough: an enabled-but-blank
+// banner would make x/crypto send an empty SSH_MSG_USERAUTH_BANNER for every
+// connection, which serves nobody.
+func (p sshPolicy) bannerText() (string, bool) {
+	if !p.bannerEnable || strings.TrimSpace(p.banner) == "" {
+		return "", false
+	}
+	return p.banner, true
 }
 
 // sshExternalProxy is one alternate endpoint for an account's generated config.

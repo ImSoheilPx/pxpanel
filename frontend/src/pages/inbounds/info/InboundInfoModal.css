@@ -199,3 +199,58 @@
   background: color-mix(in srgb, var(--ant-color-primary) 12%, transparent);
   text-decoration-color: var(--ant-color-primary);
 }
+
+/* Mobile: the modal fills the viewport (width 100vw / top 0 set inline), so the
+   body must scroll internally and the label column of the info tables must
+   give its width back to the values. */
+@media (max-width: 768px) {
+  .inbound-info-modal .ant-modal-body {
+    max-height: calc(100vh - 60px);
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .inbound-info-modal .info-row {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .inbound-info-modal .info-table td:first-child {
+    width: 96px;
+  }
+
+  /* The Remained / Total Usage / Expire Date header stats reflow from a fixed
+     3-column row into a cards grid (display:contents keeps the DOM/logic of
+     the table intact). */
+  .inbound-info-modal .summary-table {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
+
+  .inbound-info-modal .summary-table thead,
+  .inbound-info-modal .summary-table tbody,
+  .inbound-info-modal .summary-table tr {
+    display: contents;
+  }
+
+  .inbound-info-modal .summary-table th,
+  .inbound-info-modal .summary-table td {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 4px;
+    border: 1px solid var(--ant-color-border);
+    border-radius: 8px;
+  }
+
+  .inbound-info-modal .summary-table th {
+    font-size: 12px;
+  }
+
+  .inbound-info-modal .summary-table td {
+    min-width: 0;
+  }
+}

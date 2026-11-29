@@ -15,6 +15,7 @@ import { ClipboardManager, FileManager, HttpUtil, IntlUtil, SizeFormatter } from
 import { formatInboundLabel, formatTunnelConfigMeta } from '@/lib/inbounds/label';
 import { normalizeClientIps, type ClientIpInfo } from '@/lib/clients/ip-log';
 import { useDatepicker } from '@/hooks/useDatepicker';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useClientHwids } from '@/hooks/useClientHwids';
 import type { ClientRecord, InboundOption } from '@/hooks/useClients';
 import { isPostQuantumLink } from '@/lib/xray/inbound-link';
@@ -111,6 +112,7 @@ export default function ClientInfoModal({
   onOpenChange,
 }: ClientInfoModalProps) {
   const { datepicker } = useDatepicker();
+  const { isMobile } = useMediaQuery();
   const { t } = useTranslation();
   const expiryLabel = (ts?: number) => {
     if (!ts) return '∞';
@@ -308,7 +310,14 @@ export default function ClientInfoModal({
             : t('pages.clients.clientInfo')
         }
         footer={null}
-        width={640}
+        className="client-info-modal"
+        width={isMobile ? '100vw' : 640}
+        style={isMobile ? { top: 0, paddingBottom: 0 } : undefined}
+        styles={
+          isMobile
+            ? { body: { maxHeight: 'calc(100vh - 60px)', overflowY: 'auto', overflowX: 'hidden' } }
+            : undefined
+        }
         onCancel={() => onOpenChange(false)}
       >
         {client && (
@@ -529,6 +538,18 @@ export default function ClientInfoModal({
                     <td>{t('pages.clients.comment')}</td>
                     <td>
                       <Tag className="info-large-tag">{client.comment}</Tag>
+                    </td>
+                  </tr>
+                )}
+                {(client.adtagEnable || client.adTag) && (
+                  <tr>
+                    <td>{t('pages.clients.mtprotoAdtagEnable')}</td>
+                    <td>
+                      {client.adtagEnable ? (
+                        <Tag color="gold">{client.adTag || '—'}</Tag>
+                      ) : (
+                        <Tag>—</Tag>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -841,7 +862,8 @@ export default function ClientInfoModal({
       <Modal
         open={ipsModalOpen}
         title={`${t('pages.inbounds.IPLimitlog')}${client?.email ? ` — ${client.email}` : ''}`}
-        width={440}
+        width={isMobile ? '100vw' : 440}
+        style={isMobile ? { top: 0, paddingBottom: 0 } : undefined}
         onCancel={() => setIpsModalOpen(false)}
         footer={[
           <Button

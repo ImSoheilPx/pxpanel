@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.22
+
+- New protocol: MTProto WEB — Telegram's WEB proxy type (Telegram Desktop 7.1+ / current mobile apps): MTProto carried inside an ordinary HTTPS site via the WebView bridge and the panel's in-binary relay (shared-frame multiplexing over HTTPS or WebSocket carriers, per the tproxy-v1 wire contract), dialing the panel's own MTProto listener as backend.
+- MTProto: sponsored-channel section — global ad tag (from @MTProxybot, with use_middle_proxy routing) and per-client tag overrides.
+- SSH Gateway: new inbound settings — keep-alive interval/count, per-connection session limit, idle timeout, login grace time and a pre-auth banner.
+- Core Settings: bulk operations with per-row checkboxes (install/restart/stop/uninstall the selection), fixed the provisioning console rendering empty step text, and mobile-responsive layout.
+- Inbound Information / Edit Client modals: responsive layout fixes; VPN Outbounds section removed (the underlying outbound drivers stay available to the protocols).
+
 ## 1.0.21
 
 - MTProto-C is now a first-class protocol: it appears in the inbound protocol picker (with its own transport fields — Classic / Secure (dd) / FakeTLS (ee), camouflage domain and per-inbound user limit), in client multi-inbound selection, in the VPN row badge/actions and in the settings toast plumbing. The legacy v3 mtg sidecar plane keeps its separate `mtproto` core row; both share one telemt daemon.

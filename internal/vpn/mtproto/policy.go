@@ -25,14 +25,54 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/database/model"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/defaults"
 	vpnrange "github.com/ImSoheilPx/pxpanel/internal/vpn/range"
+	"github.com/ImSoheilPx/pxpanel/internal/vpn/xrayplane"
 )
 
-// init registers the pre-move settings lifter with the defaults package, so the
-// inbound ADD path (defaults.NormalizeInboundSettings) lifts a legacy body BEFORE
-// FillSettingsDefaults stamps fresh-inbound values over it. No-op when mtproto is
-// not linked into the binary at all.
+// init registers this package's settings machinery with the foundation seams:
+//
+//   - defaults.MtprotoSettingsLifter: the pre-move settings lifter for the inbound
+//     ADD path (defaults.NormalizeInboundSettings), so a legacy body is lifted
+//     BEFORE FillSettingsDefaults stamps fresh-inbound values over it.
+//   - xrayplane.RegisterRelayAccounts: the relay-egress reader the Xray config
+//     build (InjectPairedInbounds -> RelaySocksConfig) uses for these planes. The
+//     default reader parses the stored JSON's per-client tags only; this one
+//     resolves the routing decision through the SAME code GetSocksConfig uses, so
+//     the inbound-level sponsored switch (adtagEnable/adtag) takes the whole
+//     inbound off the Xray path there exactly as it does in the telemt config
+//     writer. A divergence would inject a loopback socks inbound that telemt in
+//     middle-proxy mode never dials. No-op when mtproto is not linked into the
+//     binary at all (xrayplane's tests and any binary without this package keep
+//     the default readers).
 func init() {
 	defaults.MtprotoSettingsLifter = LiftMtprotoSettingsBlob
+	xrayplane.RegisterRelayAccounts(string(defaults.ProtoMTProto), mtprotoRelayAccounts)
+	xrayplane.RegisterRelayAccounts(string(defaults.ProtoMTProtoC), mtprotoRelayAccounts)
+}
+
+// mtprotoRelayAccounts is the xrayplane.RelayAccountsProvider for both mtproto
+// planes. It delegates to GetSocksConfig — the single source of truth for "does
+// this inbound egress through Xray, and as whom" — so the Xray template and the
+// telemt config writer can never disagree about the effective sponsored state:
+// GetSocksConfig returns nil exactly when anyAdtag wins (inbound-level tag or any
+// per-client tag), which is the not-routed answer.
+func mtprotoRelayAccounts(inbound *model.Inbound) ([]xrayplane.SocksAccount, bool) {
+	if inbound == nil || !isMtprotoPlane(inbound.Protocol) {
+		return nil, false
+	}
+	s := &MtprotoService{}
+	cfg := s.GetSocksConfig(inbound)
+	if cfg == nil {
+		return nil, false
+	}
+	var parsed struct {
+		Accounts []xrayplane.SocksAccount `json:"accounts"`
+	}
+	if err := json.Unmarshal([]byte(cfg.Settings), &parsed); err != nil {
+		// The socks settings blob is built by GetSocksConfig itself; an unparseable
+		// one is a programming error, and refusing to route is the safe answer.
+		return nil, false
+	}
+	return parsed.Accounts, true
 }
 
 // MtprotoInboundPolicy is the inbound-level half of an MTProto inbound's settings:
@@ -77,9 +117,11 @@ func (p MtprotoInboundPolicy) ModeEnabled(mode string) bool {
 
 // mtprotoLegacyClient is the PRE-MOVE per-client shape, alive as a read format only.
 //
-// adtagEnable/adtag are deliberately not here. The ad tag never moved: it is still a
-// live per-client field on mtprotoClient, so there is nothing about it to resolve and
-// nothing to mirror.
+// adtagEnable/adtag are deliberately not here. The per-client ad tag never moved: it
+// is still a live per-client field on mtprotoClient, so there is nothing about it to
+// resolve and nothing to mirror. (The inbound-level sponsored switch that later
+// joined the settings root, mtprotoSettings.AdtagEnable/Adtag, is a NEW key with no
+// pre-move reading — a legacy blob has none, which resolves to the off state.)
 type mtprotoLegacyClient struct {
 	ModeClassic bool   `json:"modeClassic"`
 	ModeSecure  bool   `json:"modeSecure"`

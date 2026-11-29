@@ -948,6 +948,42 @@ export function genMtprotoLink(input: GenMtprotoLinkInput): string {
   return url.toString();
 }
 
+export interface GenMtprotoWebLinkInput {
+  /**
+   * Minimal row slice, not the xray `Inbound` type: mtproto-web is a
+   * vpn-protocol row, outside the per-protocol settings union that type
+   * narrows on (same approach as protocol-capabilities.ts's slices).
+   */
+  protocol: string;
+  port: number;
+  settings: unknown;
+  /** Resolved share address, used only when the settings carry no host. */
+  address?: string;
+}
+
+// mtproto-web (the Telegram WEB-proxy relay) has no user accounts: the whole
+// inbound is one profile built from its settings host/port/secret, and the
+// client app imports it as a WEB-type profile from the SAME standard mtproxy
+// deep link shape. The stored secret is already bare hex WITHOUT a trailing
+// domain — plain 32-hex or dd+32-hex per secretMode — exactly what the link
+// needs, so it is passed through untouched. settings.host/port win when set;
+// the row's own resolved address/port are the fallback.
+export function genMtprotoWebLink(input: GenMtprotoWebLinkInput): string {
+  if (input.protocol !== 'mtproto-web') return '';
+  const settings = (input.settings ?? {}) as Record<string, unknown>;
+  const host = typeof settings.host === 'string' ? settings.host.trim() : '';
+  const secret = typeof settings.secret === 'string' ? settings.secret.trim() : '';
+  const server = host || (input.address ?? '').trim();
+  if (!server || !secret) return '';
+  // The WEB proxy profile is shared as Telegram's t.me/webproxy page link
+  // (the client applies it via the matching tg://webproxy deep link). No port
+  // parameter: the WEB carrier is an HTTPS site, so the app assumes 443.
+  const url = new URL('https://t.me/webproxy');
+  url.searchParams.set('server', server);
+  url.searchParams.set('secret', secret);
+  return url.toString();
+}
+
 export interface GenTuicLinkInput {
   inbound: Inbound;
   address: string;
@@ -1655,6 +1691,17 @@ export function genInboundLinks(input: GenInboundLinksInput): string {
       for (const e of entries) links.push(e.link);
     }
     return links.join('\r\n');
+  }
+  // mtproto-web is a clientless vpn-plane row (its protocol is outside the
+  // xray Inbound union, hence the widened comparison): one mtproxy deep link
+  // per inbound, built from the settings host/port/secret.
+  if ((inbound.protocol as string) === 'mtproto-web') {
+    return genMtprotoWebLink({
+      protocol: 'mtproto-web',
+      port: inbound.port,
+      settings: inbound.settings,
+      address: addr,
+    });
   }
   if (inbound.protocol === 'shadowsocks') {
     return genShadowsocksLink({

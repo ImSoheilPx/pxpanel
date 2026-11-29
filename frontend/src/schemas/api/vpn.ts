@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 /*
  * VPN wave read models (internal/vpn/accounts, reseller, adminaccess,
- * coresettings, coreconfig, vpnout, ssh). Schemas stay loose: the pages only
- * render what they declare, and an undeclared field must never fail a fetch.
+ * coresettings, coreconfig). Schemas stay loose: the pages only render what
+ * they declare, and an undeclared field must never fail a fetch.
  */
 
 const loose = z.object({}).loose();
@@ -238,41 +238,6 @@ export const CoreConfigSaveResultSchema = loose.extend({
 });
 export type CoreConfigSaveResult = z.infer<typeof CoreConfigSaveResultSchema>;
 
-// --- vpnout / sshoutbound (/panel/api/xray) ----------------------------------
-
-export const VpnOutboundConfigSchema = loose.extend({
-  tag: z.string(),
-  kind: z.string().default(''),
-  remark: z.string().default(''),
-  enable: z.boolean().default(true),
-  iface: z.string().default(''),
-  via: z.string().default(''),
-});
-export type VpnOutboundConfig = z.infer<typeof VpnOutboundConfigSchema>;
-
-export const VpnOutKindSchema = loose.extend({
-  kind: z.string(),
-  available: z.boolean().default(true),
-  why: z.string().default(''),
-});
-export type VpnOutKind = z.infer<typeof VpnOutKindSchema>;
-
-export const SshOutboundConfigSchema = loose.extend({
-  tag: z.string(),
-  remark: z.string().default(''),
-  address: z.string().default(''),
-  port: z.number().default(22),
-  username: z.string().default(''),
-  authType: z.string().default('password'),
-  socksPort: z.number().default(0),
-  // Secrets come back masked; the forms never render them.
-  password: z.string().default(''),
-  privateKey: z.string().default(''),
-  passphrase: z.string().default(''),
-  knownHost: z.string().default(''),
-});
-export type SshOutboundConfig = z.infer<typeof SshOutboundConfigSchema>;
-
 // --- protocols (/panel/api/inbounds/:id/...) ---------------------------------
 
 export const DeviceConfigSchema = loose.extend({
@@ -340,7 +305,8 @@ export type PoolBlock = z.infer<typeof PoolBlockSchema>;
 
 // The VPN protocol family this panel's vpn surface serves. The plain mtproto
 // key is deliberately absent: this panel's legacy mtproto plane is the v3 mtg
-// sidecar, while the vpn-ui telemt stack is exposed as mtproto-c.
+// sidecar, while the vpn-ui telemt stack is exposed as mtproto-c and the new
+// Telegram WEB-proxy relay (v1.0.22) as mtproto-web.
 export const VPN_PROTOCOLS = [
   'l2tp',
   'pptp',
@@ -353,6 +319,7 @@ export const VPN_PROTOCOLS = [
   'gre',
   'ssh',
   'mtproto-c',
+  'mtproto-web',
 ] as const;
 
 export type VpnProtocol = (typeof VPN_PROTOCOLS)[number];

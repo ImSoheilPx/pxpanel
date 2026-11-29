@@ -183,6 +183,27 @@ type mtprotoSettings struct {
 	// account that does not name its own. Like the per-account list it is
 	// link-generation only: telemt never sees it.
 	ExternalProxy []mtprotoExternalProxy `json:"externalProxy"`
+
+	// Sponsored channel (Telegram's ad_tag) at the INBOUND level: the 32-hex tag
+	// @MTProxybot issued for a sponsored channel. When set, telemt must run in
+	// middle-proxy mode ([general].use_middle_proxy=true — the routing decision
+	// follows the tag, there is no separate knob), the sponsored channel appears
+	// atop every client's chat list, and the whole inbound egresses DIRECTLY (the
+	// middle-proxy session key is derived from the proxy's own egress IP+port, so
+	// any TCP-terminating hop breaks it — see anyAdtag).
+	//
+	// telemt reads it as [general].ad_tag and applies it to every account that has
+	// no tag of its own in [access.user_ad_tags]; the per-client field on
+	// mtprotoClient is the per-account override of exactly this. The bot must be
+	// given the BARE 16-byte secret — 32 hex, no ee/dd prefix, no appended
+	// hostname — which is what GenerateSecret mints. The stored tag is
+	// lowercase-normalized by parseSettings, and validate.go refuses an enabled
+	// tag that is not exactly 32 hex (telemt refuses the config otherwise).
+	//
+	// Disabled (or blank) renders NEITHER key: a non-sponsored inbound keeps the
+	// use_middle_proxy=false it has always carried, and no ad_tag line exists.
+	AdtagEnable bool   `json:"adtagEnable"`
+	Adtag       string `json:"adtag"`
 }
 
 // mtprotoClient is a MINIMAL client struct holding only what this service reads.
@@ -343,6 +364,13 @@ func (s *MtprotoService) parseSettings(inbound *model.Inbound) (*mtprotoSettings
 	if err := json.Unmarshal([]byte(inbound.Settings), settings); err != nil {
 		return nil, err
 	}
+	// The inbound-level sponsored tag is normalized ONCE here so every reader (the
+	// TOML writer, anyAdtag, the routing decision) sees one canonical form: telemt
+	// wants exactly 32 hex chars and the @MTProxybot tags are case-insensitive hex,
+	// so "ABCDEF…" and "abcdef…" must mean the same channel. Per-client tags are
+	// normalized at their one render site (buildServerConfig) instead, because this
+	// decode cannot reach into them without rewriting stored state.
+	settings.Adtag = strings.ToLower(strings.TrimSpace(settings.Adtag))
 	return settings, nil
 }
 
@@ -352,20 +380,46 @@ func (s *MtprotoService) usingRouting(settings *mtprotoSettings) bool {
 	return !s.anyAdtag(settings)
 }
 
-// anyAdtag reports whether ANY account on this inbound carries an ad tag.
+// sponsoredTag returns the INBOUND-level sponsored-channel tag, already
+// lowercase-normalized by parseSettings, and whether the inbound-level switch has
+// it on. ok=false for the disabled switch and for an enabled-but-blank tag (the
+// same reading anyAdtag gives an enabled-but-blank per-client tag: nothing to
+// credit, so nothing to route differently for).
 //
-// Any, not each, and that asymmetry is the whole point. The tag is stored per client
-// and telemt writes it per user ([access.user_ad_tags]), so the FIELD looks like a
-// per-account choice. Its EFFECT is not: the middle-proxy path a tag needs is a
-// PROCESS-wide switch (use_middle_proxy), so tagging ONE account puts every account
-// on this inbound onto that path, egressing directly with no Xray routing at all.
-// The operator who ticks the box for one customer silently forfeits their routing
-// rules for every other customer on the same inbound, which is why the client form
-// warns at the switch rather than after the save.
+// This is the whole-inbound default in telemt's model: [general].ad_tag applies to
+// every account whose [access.user_ad_tags] entry is absent, while a per-client
+// tag overrides it for that one account.
+func (s *MtprotoService) sponsoredTag(settings *mtprotoSettings) (string, bool) {
+	if !settings.AdtagEnable {
+		return "", false
+	}
+	tag := strings.ToLower(strings.TrimSpace(settings.Adtag))
+	if tag == "" {
+		return "", false
+	}
+	return tag, true
+}
+
+// anyAdtag reports whether ANY tag on this inbound — the inbound-level sponsored
+// tag or ANY account's own — puts the process on the middle-proxy path.
+//
+// Any, not each, and that asymmetry is the whole point. The per-client tag is
+// stored per client and telemt writes it per user ([access.user_ad_tags]), so the
+// FIELD looks like a per-account choice. Its EFFECT is not: the middle-proxy path
+// a tag needs is a PROCESS-wide switch (use_middle_proxy), so tagging ONE account
+// puts every account on this inbound onto that path, egressing directly with no
+// Xray routing at all. The operator who ticks the box for one customer silently
+// forfeits their routing rules for every other customer on the same inbound, which
+// is why the client form warns at the switch rather than after the save. The
+// inbound-level sponsored switch (adtagEnable/adtag) is the same switch stated
+// once for the whole inbound, so it forces the path too.
 //
 // That is Telegram's design, not a telemt gap: the middle-proxy session key is
 // derived from the proxy's own egress IP and port, which any proxied egress rewrites.
 func (s *MtprotoService) anyAdtag(settings *mtprotoSettings) bool {
+	if _, sponsored := s.sponsoredTag(settings); sponsored {
+		return true
+	}
 	for _, c := range settings.Clients {
 		if c.AdtagEnable && strings.TrimSpace(c.Adtag) != "" {
 			return true
@@ -511,8 +565,11 @@ func (s *MtprotoService) InitMtproto() {
 // The per-client keys that WERE lifted are deliberately left in place, and
 // MirrorInboundSettingsToClients goes further and keeps them CURRENT. Nothing in this
 // binary reads them; they are what the previous binary reads. See that function.
-// adtagEnable/adtag are in neither set: the tag is still a live per-client field and
-// this pass must leave it exactly as it finds it.
+// adtagEnable/adtag are in neither set: the per-client tag is still a live per-client
+// field and this pass must leave it exactly as it finds it (and the inbound-level
+// sponsored switch, where the same JSON key names now also live on the settings root,
+// is a new key with no pre-move reading — absent here means off, which is what a
+// legacy blob without it must resolve to).
 //
 // The seeding rules (union of modes, first FakeTLS domain, largest device cap, and the
 // one behaviour change that last one carries) live in deriveMtprotoPolicy.
@@ -793,9 +850,10 @@ func (s *MtprotoService) GenerateAllConfigs() error {
 }
 
 // egressConfig extracts the parts of a rendered config.toml that telemt CANNOT
-// hot-reload: use_middle_proxy and the [[upstreams]] block. Both re-bind the egress
-// path, so telemt's watcher skips them (with only a warning) and keeps serving over
-// whatever it started with.
+// hot-reload: use_middle_proxy, ad_tag and the [[upstreams]] block. The first two
+// re-bind the egress path (use_middle_proxy) or name the sponsored channel served
+// over it (ad_tag — both live in [general], which telemt's watcher skips with only
+// a warning, keeping whatever it started with); the block dials it.
 //
 // This matters because those two fields flip together with an ad tag, which is a
 // per-CLIENT field: setting one used to take the hot-reload path and leave telemt on a
@@ -815,6 +873,10 @@ func egressConfig(content string) string {
 		t := strings.TrimSpace(line)
 		switch {
 		case strings.HasPrefix(t, "use_middle_proxy"):
+			b.WriteString(t + "\n")
+		case strings.HasPrefix(t, "ad_tag"):
+			// [general].ad_tag: restart-only, so a sponsored-channel change must
+			// surface in this fingerprint and restart telemt (generateServerConfig).
 			b.WriteString(t + "\n")
 		case strings.HasPrefix(t, "[[upstreams]]"):
 			inUpstreams = true
@@ -913,12 +975,23 @@ func (s *MtprotoService) buildServerConfig(inbound *model.Inbound, settings *mtp
 	b.WriteString("# Regenerated on every inbound/client change; edits are lost.\n\n")
 
 	adtag := s.anyAdtag(settings)
+	sponsoredTag, sponsored := s.sponsoredTag(settings)
 
 	b.WriteString("[general]\n")
 	// Middle-proxy mode carries the ad tag and pins egress to a direct path. It is a
-	// PROCESS switch, so it is on as soon as ONE account holds a tag: there is no way
-	// to tag that account and keep routing the rest.
+	// PROCESS switch, so it is on as soon as the inbound-level sponsored tag is set
+	// or ONE account holds a tag of its own: there is no way to tag an account and
+	// keep routing the rest.
 	fmt.Fprintf(&b, "use_middle_proxy = %t\n", adtag)
+	// The sponsored channel itself. [general] is RESTART-only for telemt (only
+	// [access.*] and [general.modes] hot-reload), so a tag set here is change-detected
+	// through egressConfig below: a sponsored-channel swap must restart telemt, or it
+	// would keep crediting the old channel while the config claimed the new one.
+	// Written ONLY when the switch is on: a non-sponsored proxy must render no
+	// ad_tag line at all (telemt refuses an empty/invalid tag).
+	if sponsored {
+		fmt.Fprintf(&b, "ad_tag = %q\n", tomlEscape(sponsoredTag))
+	}
 	// Fail loudly rather than silently serving an untagged proxy if a middle-proxy
 	// handshake is ever attempted over a SOCKS route whose BND tuple is unusable.
 	b.WriteString("me_socks_kdf_policy = \"strict\"\n")
@@ -1032,15 +1105,26 @@ func (s *MtprotoService) buildServerConfig(inbound *model.Inbound, settings *mtp
 	// Ad tags are a per-user map in telemt, so each account gets its OWN tag and an
 	// account without one gets no line at all: an empty value is not a valid tag
 	// (telemt wants exactly 32 hex chars and refuses anything else), and crediting an
-	// untagged customer's traffic to a neighbour's channel is not a sane default.
+	// untagged customer's traffic to a neighbour's channel is not a sane default. An
+	// account left out of the map inherits the inbound-level [general].ad_tag when
+	// the sponsored switch is on — that is telemt's whole-inbound default — and
+	// rides the middle-proxy path regardless.
 	//
-	// The section is written whenever ANY account is tagged, because that is already
-	// when use_middle_proxy went on above. Accounts left out of it still ride the
-	// middle-proxy path, they just earn nobody anything.
-	if adtag {
+	// The section is written only when at least one account carries its own tag:
+	// with a global tag alone it would be an EMPTY table (and a global-only inbound
+	// has no per-account overrides to spell out). Tags are lowercase-normalized so
+	// the stored form and the inbound-level one render identically.
+	tagged := false
+	for _, c := range clients {
+		if c.AdtagEnable && strings.TrimSpace(c.Adtag) != "" {
+			tagged = true
+			break
+		}
+	}
+	if tagged {
 		b.WriteString("[access.user_ad_tags]\n")
 		for _, c := range clients {
-			tag := strings.TrimSpace(c.Adtag)
+			tag := strings.ToLower(strings.TrimSpace(c.Adtag))
 			if !c.AdtagEnable || tag == "" {
 				continue
 			}

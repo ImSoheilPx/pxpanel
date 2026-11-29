@@ -31,6 +31,7 @@ import { normalizeClientIps, type ClientIpInfo } from '@/lib/clients/ip-log';
 import { ExternalLinksFormSchema, type ExternalLinkRow } from '@/schemas/external-link';
 import ClientExternalLinksFields from './ClientExternalLinksFields';
 import { useDatepicker } from '@/hooks/useDatepicker';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useClientHwids } from '@/hooks/useClientHwids';
 import { useRawHostsQuery } from '@/api/queries/useRawHostsQuery';
 import { DateTimePicker, SelectAllClearButtons, selectTagRender } from '@/components/form';
@@ -139,6 +140,7 @@ type Values = ClientFormValues & {
   wgKeepAlive: number | string | undefined;
   secret: string;
   adTag: string;
+  adtagEnable: boolean;
 };
 
 const EMPTY: Values = {
@@ -179,6 +181,7 @@ const EMPTY: Values = {
   wgKeepAlive: 25,
   secret: '',
   adTag: '',
+  adtagEnable: false,
 };
 
 function toExternalLinkRows(links: ExternalLink[] | undefined): ExternalLinkRow[] {
@@ -258,6 +261,7 @@ export default function ClientFormModal({
 }: ClientFormModalProps) {
   const { t } = useTranslation();
   const uid = useId();
+  const { isMobile } = useMediaQuery();
   const [messageApi, messageContextHolder] = message.useMessage();
   const isEdit = mode === 'edit';
   const minWireguardDeviceLimit = Math.max(1, (client?.wireguardDevices?.length ?? 0) + 1);
@@ -386,6 +390,7 @@ export default function ClientFormModal({
         wgKeepAlive: client.keepAlive,
         secret: client.secret || '',
         adTag: client.adTag || '',
+        adtagEnable: client.adtagEnable === true,
       };
       if (et < 0) {
         seed.delayedStart = true;
@@ -844,6 +849,8 @@ export default function ClientFormModal({
       }
       clientPayload.secret = values.secret;
       clientPayload.adTag = adTag;
+      clientPayload.adtagEnable = values.adtagEnable === true;
+      clientPayload.adtag = values.adtagEnable ? adTag : '';
     }
 
     const externalLinks: ExternalLinkInput[] = values.externalLinks
@@ -892,16 +899,28 @@ export default function ClientFormModal({
         title={isEdit ? t('pages.clients.editClient') : t('pages.clients.addClient')}
         destroyOnHidden
         className="client-form-modal"
-        width={720}
+        width={isMobile ? '100vw' : 720}
         zIndex={CLIENT_FORM_MODAL_Z_INDEX}
-        style={{ top: 20 }}
+        style={isMobile ? { top: 0, paddingBottom: 0 } : { top: 20 }}
         styles={{
-          body: { maxHeight: 'calc(100vh - 160px)', overflowY: 'auto', overflowX: 'hidden' },
+          body: {
+            maxHeight: isMobile ? 'calc(100vh - 120px)' : 'calc(100vh - 160px)',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+          },
         }}
         onCancel={close}
         afterClose={() => setActiveTab('basic')}
         footer={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+              rowGap: 8,
+            }}
+          >
             {isEdit && resetTraffic && (
               <Popconfirm
                 title={t('pages.inbounds.resetTraffic')}
@@ -1260,6 +1279,7 @@ export default function ClientFormModal({
                           placeholder={t('pages.clients.selectInbound')}
                           placement="topLeft"
                           listHeight={220}
+                          style={{ width: '100%' }}
                           showSearch={{
                             filterOption: (input, option) =>
                               ((option?.label as string) || '')
@@ -1459,14 +1479,14 @@ export default function ClientFormModal({
                               <FormField
                                 name="wgAllowedIPs"
                                 label={t('pages.clients.wireguardAllowedIPs')}
-                                extra={t('pages.clients.wireguardAllowedIPsHint')}
+                                tooltip={t('pages.clients.wireguardAllowedIPsHint')}
                               >
                                 <Input placeholder="10.0.0.2/32" />
                               </FormField>
                               <FormField
                                 name="awgAllowedIPs"
                                 label={t('pages.clients.amneziaWgAllowedIPs')}
-                                extra={t('pages.clients.amneziaWgAllowedIPsHint')}
+                                tooltip={t('pages.clients.amneziaWgAllowedIPsHint')}
                               >
                                 <Input placeholder="10.8.1.2/32" />
                               </FormField>
@@ -1479,7 +1499,7 @@ export default function ClientFormModal({
                                   ? 'pages.clients.amneziaWgAllowedIPs'
                                   : 'pages.clients.wireguardAllowedIPs',
                               )}
-                              extra={t(
+                              tooltip={t(
                                 showAmneziawg
                                   ? 'pages.clients.amneziaWgAllowedIPsHint'
                                   : 'pages.clients.wireguardAllowedIPsHint',
@@ -1491,7 +1511,7 @@ export default function ClientFormModal({
                           <FormField
                             name="wgKeepAlive"
                             label={t('pages.clients.tunnelKeepAlive')}
-                            extra={t(
+                            tooltip={t(
                               showAmneziawg && !showWireguard
                                 ? 'pages.clients.amneziaWgKeepAliveHint'
                                 : 'pages.clients.tunnelKeepAliveHint',
@@ -1524,7 +1544,7 @@ export default function ClientFormModal({
                             <FormField
                               name="awgForwardedPorts"
                               label={t('pages.clients.amneziaWgForwardedPorts')}
-                              extra={t('pages.clients.amneziaWgForwardedPortsHint')}
+                              tooltip={t('pages.clients.amneziaWgForwardedPortsHint')}
                             >
                               <Input placeholder="80, 443, 8000-8100" />
                             </FormField>
@@ -1536,7 +1556,7 @@ export default function ClientFormModal({
                           <Form.Item
                             htmlFor={`${uid}-mtproto-secret`}
                             label={t('pages.clients.mtprotoSecret')}
-                            extra={t('pages.clients.mtprotoSecretHint')}
+                            tooltip={t('pages.clients.mtprotoSecretHint')}
                           >
                             <Space.Compact style={{ display: 'flex' }}>
                               <Input
@@ -1553,9 +1573,17 @@ export default function ClientFormModal({
                             </Space.Compact>
                           </Form.Item>
                           <FormField
+                            name="adtagEnable"
+                            label={t('pages.clients.mtprotoAdtagEnable')}
+                            tooltip={t('pages.clients.mtprotoAdtagEnableHint')}
+                            valueProp="checked"
+                          >
+                            <Switch />
+                          </FormField>
+                          <FormField
                             name="adTag"
                             label={t('pages.clients.mtprotoAdTag')}
-                            extra={t('pages.clients.mtprotoAdTagHint')}
+                            tooltip={t('pages.clients.mtprotoAdTagHint')}
                           >
                             <Input allowClear placeholder="0123456789abcdef0123456789abcdef" />
                           </FormField>
@@ -1586,8 +1614,9 @@ export default function ClientFormModal({
       <Modal
         open={ipsModalOpen}
         title={`${t('pages.clients.ipLog')}${client?.email ? ` — ${client.email}` : ''}`}
-        width={440}
+        width={isMobile ? '100vw' : 440}
         zIndex={CLIENT_IP_LOG_MODAL_Z_INDEX}
+        style={isMobile ? { top: 0, paddingBottom: 0 } : undefined}
         onCancel={() => setIpsModalOpen(false)}
         footer={[
           <Button

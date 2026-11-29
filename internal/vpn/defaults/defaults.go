@@ -40,8 +40,13 @@ const (
 	// (the mtg sidecar), and both planes must stay creatable side by side.
 	ProtoMTProtoC model.Protocol = "mtproto-c"
 	ProtoSSH      model.Protocol = "ssh"
-	ProtoAnyTLS   model.Protocol = "anytls"
-	ProtoNaive    model.Protocol = "naive"
+	// ProtoMTProtoWeb is Telegram's fourth proxy type (Telegram Desktop 7.1+):
+	// MTProto carried inside an ordinary HTTPS site through a WebView bridge
+	// page and the in-binary mtprotoweb relay sidecar. One inbound = one
+	// bridge profile; there are no user accounts on it.
+	ProtoMTProtoWeb model.Protocol = "mtproto-web"
+	ProtoAnyTLS     model.Protocol = "anytls"
+	ProtoNaive      model.Protocol = "naive"
 	// ProtoHysteria2 is the literal import string some sources carry for Hysteria v2;
 	// the panel stores both generations as "hysteria", so identity checks accept both.
 	ProtoHysteria2 model.Protocol = "hysteria2"

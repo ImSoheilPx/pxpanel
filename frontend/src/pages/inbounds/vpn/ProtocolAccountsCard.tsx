@@ -12,6 +12,7 @@ import {
 import { useVpnDeviceConfigs } from '@/api/queries/useVpnProtocols';
 import type { VpnInboundRow } from '@/api/queries/useVpnProtocols';
 import { downloadText } from '@/lib/download';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 type DeviceConfigEntry = DeviceConfig | SshClientConfig;
 
@@ -33,6 +34,7 @@ interface Props {
 // device/config viewers of the protocols that mint them.
 export default function ProtocolAccountsCard({ inbound, onClose }: Props) {
   const { t } = useTranslation();
+  const { isMobile } = useMediaQuery();
   const [messageApi] = message.useMessage();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -81,6 +83,7 @@ export default function ProtocolAccountsCard({ inbound, onClose }: Props) {
     },
     {
       title: t('pages.vpnProtocols.slot'),
+      responsive: ['md'],
       render: (_, row) => {
         const membership = row.memberships.find((m) => m.inboundId === inbound.id);
         return membership?.slot ?? '—';
@@ -88,6 +91,7 @@ export default function ProtocolAccountsCard({ inbound, onClose }: Props) {
     },
     {
       title: t('usage'),
+      responsive: ['md'],
       render: (_, row) => {
         const mb = (row.up + row.down) / (1024 * 1024);
         return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
@@ -124,7 +128,7 @@ export default function ProtocolAccountsCard({ inbound, onClose }: Props) {
         </Space>
       }
       extra={
-        <Space>
+        <Space wrap size={8}>
           <Input.Search
             allowClear
             aria-label={t('search')}
@@ -134,7 +138,7 @@ export default function ProtocolAccountsCard({ inbound, onClose }: Props) {
               setSearch(e.target.value);
               setPage(1);
             }}
-            style={{ width: 200 }}
+            style={{ width: isMobile ? '100%' : 200 }}
           />
           <Button onClick={() => refetch()}>{t('refresh')}</Button>
           {onClose && <Button onClick={onClose}>{t('close')}</Button>}
@@ -163,6 +167,7 @@ const DEVICE_PROTOCOLS = new Set(['wg-c', 'awg', 'gre', 'ssh']);
 
 function DeviceConfigButton({ inbound, email }: { inbound: VpnInboundRow; email: string }) {
   const { t } = useTranslation();
+  const { isMobile } = useMediaQuery();
   const [open, setOpen] = useState(false);
   const protocol = inbound.protocol;
   const enabled = DEVICE_PROTOCOLS.has(protocol);
@@ -207,7 +212,13 @@ function DeviceConfigButton({ inbound, email }: { inbound: VpnInboundRow; email:
           </Button>,
         ]}
         title={t('pages.vpnProtocols.devicesTitle', { email })}
-        width={720}
+        width={isMobile ? '100vw' : 720}
+        style={isMobile ? { top: 0, paddingBottom: 0 } : undefined}
+        styles={
+          isMobile
+            ? { body: { maxHeight: 'calc(100vh - 120px)', overflowY: 'auto', overflowX: 'hidden' } }
+            : undefined
+        }
       >
         {isFetching && <Alert type="info" message={t('loading')} />}
         {!isFetching && !data?.length && <Alert type="warning" message={t('noData')} />}

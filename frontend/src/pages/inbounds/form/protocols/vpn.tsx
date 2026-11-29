@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Form, Input, InputNumber, Space, Switch, message } from 'antd';
+import { Alert, Button, Form, Input, InputNumber, Select, Space, Switch, message } from 'antd';
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
-import { useFormContext, useFieldArray } from 'react-hook-form';
+import { useFormContext, useFieldArray, useWatch } from 'react-hook-form';
 
 import type { VpnProtocol } from '@/schemas/api/vpn';
 import { useVpnIkev2RemoteId, useVpnProtocolMutations } from '@/api/queries/useVpnProtocols';
@@ -18,13 +18,19 @@ import { FormField } from '@/components/form/rhf';
  * opaque to anyone who has not run the underlying daemons before.
  */
 
-type FieldKind = 'text' | 'number' | 'bool' | 'password';
+type FieldKind = 'text' | 'number' | 'bool' | 'password' | 'select';
 
 interface FieldDef {
   key: string;
   kind: FieldKind;
   min?: number;
   max?: number;
+  /** 'select' only: the fixed value set, shown verbatim as the option labels. */
+  options?: string[];
+  /** Render this field only while the named sibling bool field is on. */
+  showWhen?: string;
+  /** Sibling text keys cleared when this bool field is switched off. */
+  clears?: string[];
 }
 
 const COMMON_FIELDS: FieldDef[] = [
@@ -92,15 +98,49 @@ const PROTOCOL_FIELDS: Record<VpnProtocol, FieldDef[]> = {
   ssh: [
     { key: 'externalProxy', kind: 'bool' },
     { key: 'userLimit', kind: 'number', min: 0 },
+    // Server-side connection hygiene: 0 disables keepalives / the session cap /
+    // the idle deadline, loginGraceTime defaults to 30s server-side.
+    { key: 'keepaliveInterval', kind: 'number', min: 0 },
+    { key: 'keepaliveCountMax', kind: 'number', min: 0 },
+    { key: 'maxSessions', kind: 'number', min: 0 },
+    { key: 'idleTimeout', kind: 'number', min: 0 },
+    { key: 'loginGraceTime', kind: 'number', min: 0 },
+    { key: 'bannerEnable', kind: 'bool' },
+    { key: 'banner', kind: 'text', showWhen: 'bannerEnable' },
   ],
   'mtproto-c': [
     { key: 'modeClassic', kind: 'bool' },
     { key: 'modeSecure', kind: 'bool' },
     { key: 'modeTls', kind: 'bool' },
     { key: 'tlsDomain', kind: 'text' },
+    // Sponsored channel: the @MTProxybot ad tag credited to this inbound.
+    // Turning middle-proxy mode on is the BE's call (it follows the tag); the
+    // stored tag is emptied with the switch so a disabled section stays empty.
+    { key: 'adtagEnable', kind: 'bool', clears: ['adtag'] },
+    { key: 'adtag', kind: 'text', showWhen: 'adtagEnable' },
     { key: 'userLimit', kind: 'number', min: 0 },
   ],
+  'mtproto-web': [
+    // Telegram WEB-proxy relay: one profile per inbound, no user accounts. The
+    // host/port/secret triple below is exactly what the tg://proxy deep link
+    // carries, so it doubles as the share-link source.
+    { key: 'port', kind: 'number', min: 0, max: 65535 },
+    { key: 'host', kind: 'text' },
+    { key: 'secretMode', kind: 'select', options: ['plain', 'dd'] },
+    { key: 'secret', kind: 'password' },
+    { key: 'carrierMode', kind: 'select', options: ['https', 'websocket'] },
+    { key: 'tlsEnable', kind: 'bool' },
+    { key: 'certFile', kind: 'text', showWhen: 'tlsEnable' },
+    { key: 'keyFile', kind: 'text', showWhen: 'tlsEnable' },
+    { key: 'backendPort', kind: 'number', min: 0, max: 65535 },
+    { key: 'maxSessions', kind: 'number', min: 0 },
+    { key: 'maskTitle', kind: 'text' },
+  ],
 };
+
+// Relays without an address plane: no IP ranges to allocate, so the editor is
+// hidden for them like the other clientless sidecars.
+const NO_IP_RANGES: ReadonlySet<VpnProtocol> = new Set(['ssh', 'mtproto-c', 'mtproto-web']);
 
 const CERT_PATHS: Partial<Record<VpnProtocol, string>> = {
   openvpn: 'generate-openvpn-certs',
@@ -125,6 +165,13 @@ export default function VpnProtocolFields({ protocol, inboundId }: VpnProtocolFi
 
   const fields = PROTOCOL_FIELDS[protocol];
   const certKind = CERT_PATHS[protocol];
+  // Conditional fields (banner←bannerEnable, adtag←adtagEnable, cert/key
+  // paths←tlsEnable) watch the settings blob once instead of one hook per
+  // trigger key: the field list changes with the protocol, so a per-key hook
+  // loop could not keep its order across a protocol switch.
+  const settingsWatch = useWatch({ control, name: 'settings' }) as
+    | Record<string, unknown>
+    | undefined;
 
   const {
     fields: rangeFields,
@@ -189,7 +236,7 @@ export default function VpnProtocolFields({ protocol, inboundId }: VpnProtocolFi
   return (
     <>
       {messageContextHolder}
-      {protocol !== 'ssh' && protocol !== 'mtproto-c' && (
+      {!NO_IP_RANGES.has(protocol) && (
         <Form.Item
           label={t('pages.vpnProtocols.ipRanges')}
           tooltip={t('pages.vpnProtocols.ipRangesHint')}
@@ -220,33 +267,64 @@ export default function VpnProtocolFields({ protocol, inboundId }: VpnProtocolFi
         </Form.Item>
       )}
 
-      {fields.map((field) => (
-        <FormField
-          key={field.key}
-          name={['settings', field.key]}
-          label={t(`pages.vpnProtocols.fields.${field.key}`)}
-          tooltip={t(`pages.vpnProtocols.fields.${field.key}Hint`)}
-          transform={
-            field.kind === 'bool'
-              ? { input: (value: unknown) => Boolean(value) }
-              : field.kind === 'text' || field.kind === 'password'
-                ? { input: (value: unknown) => (typeof value === 'string' ? value : '') }
-                : {
-                    input: (value: unknown) => (typeof value === 'number' ? value : undefined),
-                    output: (value: unknown) => (value == null ? 0 : Number(value)),
-                  }
-          }
-          valueProp={field.kind === 'bool' ? 'checked' : 'value'}
-        >
-          {field.kind === 'bool' ? (
-            <Switch />
-          ) : field.kind === 'number' ? (
-            <InputNumber min={field.min} max={field.max} />
-          ) : (
-            <Input type={field.kind === 'password' ? 'password' : 'text'} style={{ width: 280 }} />
-          )}
-        </FormField>
-      ))}
+      {fields
+        .filter((field) => !field.showWhen || Boolean(settingsWatch?.[field.showWhen]))
+        .map((field) => {
+          // Bound outside the JSX so the clear callback sees a narrowed list.
+          const clears = field.kind === 'bool' ? field.clears : undefined;
+          return (
+            <FormField
+              key={field.key}
+              name={['settings', field.key]}
+              label={t(`pages.vpnProtocols.fields.${field.key}`)}
+              tooltip={t(`pages.vpnProtocols.fields.${field.key}Hint`)}
+              transform={
+                field.kind === 'bool'
+                  ? { input: (value: unknown) => Boolean(value) }
+                  : field.kind === 'text' || field.kind === 'password' || field.kind === 'select'
+                    ? { input: (value: unknown) => (typeof value === 'string' ? value : '') }
+                    : {
+                        input: (value: unknown) => (typeof value === 'number' ? value : undefined),
+                        output: (value: unknown) => (value == null ? 0 : Number(value)),
+                      }
+              }
+              valueProp={field.kind === 'bool' ? 'checked' : 'value'}
+              onAfterChange={
+                clears
+                  ? (value) => {
+                      // "empty when disabled": switching the section off drops
+                      // the text it governed, so the stored blob never keeps a
+                      // tag the switch says is off.
+                      if (value) return;
+                      for (const cleared of clears) {
+                        setValue(`settings.${cleared}`, '', { shouldDirty: true });
+                      }
+                    }
+                  : undefined
+              }
+            >
+              {field.kind === 'bool' ? (
+                <Switch />
+              ) : field.kind === 'number' ? (
+                <InputNumber min={field.min} max={field.max} />
+              ) : field.kind === 'select' ? (
+                <Select
+                  options={(field.options ?? []).map((option) => ({
+                    value: option,
+                    label: option,
+                  }))}
+                  placeholder={field.options?.[0]}
+                  style={{ width: 280 }}
+                />
+              ) : (
+                <Input
+                  type={field.kind === 'password' ? 'password' : 'text'}
+                  style={{ width: 280 }}
+                />
+              )}
+            </FormField>
+          );
+        })}
 
       {certKind && (
         <>

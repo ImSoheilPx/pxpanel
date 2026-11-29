@@ -79,7 +79,6 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
   '/groups': ['groups', 'tags', 'batch'],
   '/nodes': ['nodes', 'servers', 'cluster', 'remote nodes'],
   '/hosts': ['hosts', 'sni', 'domains'],
-  '/vpn-outbounds': ['vpn outbounds', 'tunnels', 'wireguard', 'ssh'],
   '/resellers': ['resellers', 'recharge', 'quota', 'wholesale'],
   '/admins': ['admins', 'sub admins', 'permissions', 'super admin', 'two-factor'],
   '/core': ['core settings', 'cores', 'provision', 'xray versions', 'nftables'],

@@ -20,6 +20,7 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/tuic"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/defaults"
+	"github.com/ImSoheilPx/pxpanel/internal/vpn/mtprotoweb"
 	"github.com/ImSoheilPx/pxpanel/internal/xray"
 )
 
@@ -88,6 +89,18 @@ func (l *Local) AddInbound(_ context.Context, ib *model.Inbound) error {
 		}
 		return nil
 	}
+	if ib.Protocol == defaults.ProtoMTProtoWeb {
+		// The mtproto-web relay is an in-binary sidecar (like the SSH
+		// gateway): it owns its own listeners and has no Xray counterpart.
+		// The row is already committed here, so a full listener reconcile
+		// applies the add (and rebinds a changed port). Nothing is pushed to
+		// the core and no restart is flagged.
+		var svc mtprotoweb.MtprotoWebService
+		if err := svc.RestartServices(); err != nil {
+			return err
+		}
+		return nil
+	}
 	if ib.Protocol == model.AmneziaWG {
 		inst, ok := amneziawg.InstanceFromInbound(ib)
 		if !ok {
@@ -143,6 +156,15 @@ func (l *Local) DelInbound(_ context.Context, ib *model.Inbound) error {
 		}
 		return nil
 	}
+	if ib.Protocol == defaults.ProtoMTProtoWeb {
+		// The relay is in-binary: the row is already gone, so the reconcile
+		// stops the listener (and its sessions) this delete left behind.
+		var svc mtprotoweb.MtprotoWebService
+		if err := svc.RestartServices(); err != nil {
+			return err
+		}
+		return nil
+	}
 	if ib.Protocol == model.AmneziaWG {
 		removeAmneziaWG(ib.Id)
 		// The removed inbound may have been the only one backing Xray's
@@ -178,6 +200,17 @@ func (l *Local) UpdateInbound(ctx context.Context, oldIb, newIb *model.Inbound) 
 		// needs the Xray resync for the paired socks inbound.
 		if oldIb.Protocol != newIb.Protocol && l.deps.SetNeedRestart != nil {
 			l.deps.SetNeedRestart()
+		}
+		return nil
+	}
+	if oldIb.Protocol == defaults.ProtoMTProtoWeb || newIb.Protocol == defaults.ProtoMTProtoWeb {
+		// The in-binary relay: the row is already committed, so one listener
+		// reconcile covers every direction — a rebind on changed settings, a
+		// stop when the inbound went away or was disabled, a start when it
+		// was enabled. No Xray counterpart exists and no restart is flagged.
+		var svc mtprotoweb.MtprotoWebService
+		if err := svc.RestartServices(); err != nil {
+			return err
 		}
 		return nil
 	}
@@ -334,6 +367,10 @@ func (l *Local) AddUser(_ context.Context, ib *model.Inbound, userMap map[string
 		}
 		return nil
 	}
+	if ib.Protocol == defaults.ProtoMTProtoWeb {
+		// No per-user auth: there is no user to add.
+		return nil
+	}
 	return l.withAPI(func(api *xray.XrayAPI) error {
 		if ib.Protocol == model.WireGuard {
 			if keepAlive, ok := userMap["keepAlive"].(string); ok {
@@ -383,6 +420,10 @@ func (l *Local) RemoveUser(_ context.Context, ib *model.Inbound, email string) e
 		if l.deps.SetNeedRestart != nil {
 			l.deps.SetNeedRestart()
 		}
+		return nil
+	}
+	if ib.Protocol == defaults.ProtoMTProtoWeb {
+		// No per-user auth: there is no user to remove.
 		return nil
 	}
 	return l.withAPI(func(api *xray.XrayAPI) error {

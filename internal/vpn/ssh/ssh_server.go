@@ -71,7 +71,8 @@ type sshAcct struct {
 type sshServer struct {
 	inboundId int
 	port      int
-	hostKey   string // the settings.hostKey this server was built with (restart on change)
+	hostKey   string    // the settings.hostKey this server was built with (restart on change)
+	policy    sshPolicy // the listener-affecting settings snapshot (restart on change)
 	socksPort int
 	ln        net.Listener
 	cfg       *ssh.ServerConfig
@@ -87,6 +88,84 @@ type sshSession struct {
 	since     time.Time
 	conn      *ssh.ServerConn
 	acct      *sshAcct
+
+	// Per-connection state for the extra inbound settings (v1.0.22):
+	//   - channels counts in-flight direct-tcpip channels against the snapshot's
+	//     maxSessions cap; bumped by the chans loop (single goroutine, so the
+	//     check-and-count needs no lock) and released when the channel's handler
+	//     returns.
+	//   - lastActive is the last instant any channel carried traffic, unix nanos;
+	//     bumped by the activity-wrapping readers, read by the idle watchdog.
+	//     Keepalive probes deliberately do NOT bump it: idleTimeout means idle
+	//     CHANNELS, not a mute connection.
+	//   - done is closed when handleConn tears the connection down, stopping the
+	//     per-connection watchdog goroutines.
+	channels   atomic.Int64
+	lastActive atomic.Int64
+	done       chan struct{}
+}
+
+// tryAdmitChannel counts a new direct-tcpip channel against the connection's
+// maxSessions cap (0 = unlimited) and reports whether it fits. Called only from
+// handleConn's chans loop — a single goroutine — so check-and-count is atomic by
+// construction; the matching release happens when the channel's handler returns.
+func (s *sshSession) tryAdmitChannel(maxSessions int) bool {
+	if maxSessions <= 0 {
+		return true
+	}
+	for {
+		cur := s.channels.Load()
+		if cur >= int64(maxSessions) {
+			return false
+		}
+		if s.channels.CompareAndSwap(cur, cur+1) {
+			return true
+		}
+	}
+}
+
+// releaseChannel frees one channel slot when its handler is done.
+func (s *sshSession) releaseChannel() {
+	s.channels.Add(-1)
+}
+
+// touch records that this connection's channels just carried traffic (any
+// direction): the idle watchdog's clock.
+func (s *sshSession) touch() {
+	s.lastActive.Store(time.Now().UnixNano())
+}
+
+// activityReader wraps one relay-side reader so every byte that moves through a
+// channel counts as activity. It deliberately adds nothing to the byte accounting
+// (copyCount and the udpgw relay keep their count-before-write/send semantics);
+// it only feeds the idle clock.
+type activityReader struct {
+	r    io.Reader
+	sess *sshSession
+}
+
+func (a *activityReader) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	if n > 0 {
+		a.sess.touch()
+	}
+	return n, err
+}
+
+// activityChannel is the same wrapper shaped as an ssh.Channel, so the udpgw
+// handler (which reads its wire protocol straight off the channel) feeds the idle
+// clock too, without touching ssh_udpgw.go.
+type activityChannel struct {
+	ssh.Channel
+	sess *sshSession
+}
+
+func (c *activityChannel) Read(p []byte) (int, error) {
+	n, err := c.Channel.Read(p)
+	if n > 0 {
+		c.sess.touch()
+	}
+	return n, err
 }
 
 // reconcile binds a listener for each enabled inbound and closes any that are no
@@ -100,7 +179,11 @@ func (m *sshManager) reconcile(svc *SshService, inbounds []*model.Inbound) {
 		}
 	}
 
-	// Stop servers no longer wanted, or whose port/host key changed (a rebind).
+	// Stop servers no longer wanted, or whose port/host key/extra settings changed
+	// (a rebind). The extra settings are enforced from the snapshot below, so a
+	// changed keepalive/maxSessions/idle/grace/banner value must rebind to take
+	// effect — enforcing them live instead would leave every connection that was
+	// already through the handshake on the old rules forever.
 	m.mu.Lock()
 	var toStop []*sshServer
 	for id, srv := range m.servers {
@@ -113,7 +196,7 @@ func (m *sshManager) reconcile(svc *SshService, inbounds []*model.Inbound) {
 		if err != nil {
 			continue
 		}
-		if in.Port != srv.port || settings.HostKey != srv.hostKey {
+		if in.Port != srv.port || settings.HostKey != srv.hostKey || policyFromSettings(settings) != srv.policy {
 			toStop = append(toStop, srv)
 		}
 	}
@@ -155,10 +238,12 @@ func (m *sshManager) startServer(svc *SshService, inbound *model.Inbound) (*sshS
 		return nil, fmt.Errorf("host key parse: %w", err)
 	}
 
+	policy := policyFromSettings(settings)
 	srv := &sshServer{
 		inboundId: inbound.Id,
 		port:      inbound.Port,
 		hostKey:   settings.HostKey,
+		policy:    policy,
 		socksPort: svc.GetSocksPort(inbound),
 		svc:       svc,
 	}
@@ -177,6 +262,12 @@ func (m *sshManager) startServer(svc *SshService, inbound *model.Inbound) (*sshS
 			// seen). Email is the account identity Xray routes by.
 			return &ssh.Permissions{Extensions: map[string]string{"email": acct.Email}}, nil
 		},
+	}
+	// The pre-auth banner, straight from the settings snapshot (OpenSSH's Banner).
+	// The text is captured here rather than read through the closure so the served
+	// banner is exactly the one this snapshot was built from.
+	if text, ok := policy.bannerText(); ok {
+		cfg.BannerCallback = func(ssh.ConnMetadata) string { return text }
 	}
 	cfg.AddHostKey(signer)
 	srv.cfg = cfg
@@ -215,8 +306,9 @@ func (m *sshManager) handleConn(srv *sshServer, nConn net.Conn) {
 		_ = tcp.SetKeepAlive(true)
 		_ = tcp.SetKeepAlivePeriod(30 * time.Second)
 	}
-	// Bound the handshake so a stalled peer cannot hold the goroutine forever.
-	_ = nConn.SetDeadline(time.Now().Add(20 * time.Second))
+	// Bound the handshake so a stalled peer cannot hold the goroutine forever —
+	// the settings' loginGraceTime (default 30s; this used to be a hardcoded 20s).
+	_ = nConn.SetDeadline(time.Now().Add(time.Duration(srv.policy.loginGraceTime) * time.Second))
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, srv.cfg)
 	if err != nil {
 		nConn.Close()
@@ -241,7 +333,12 @@ func (m *sshManager) handleConn(srv *sshServer, nConn net.Conn) {
 		since:     time.Now(),
 		conn:      sshConn,
 		acct:      m.acctFor(srv.inboundId, email),
+		done:      make(chan struct{}),
 	}
+	sess.touch()
+	// Stops the watchdogs below when this connection ends for any reason. Registered
+	// here so every return after this point releases them.
+	defer close(sess.done)
 
 	// User Limit: reject the (K+1)th distinct device, or admit and evict the oldest.
 	// K is this ACCOUNT's, which is the inbound's unless the account carries a lower
@@ -256,6 +353,19 @@ func (m *sshManager) handleConn(srv *sshServer, nConn net.Conn) {
 		e.conn.Close()
 	}
 
+	// Connection-hygiene watchdogs, each a no-op when its setting is off. Both die
+	// via sess.done when the connection ends for any other reason, and both enforce
+	// by closing the connection, which unblocks the chans loop below and runs the
+	// normal teardown (session table removal, counters intact).
+	if interval := time.Duration(srv.policy.keepaliveInterval) * time.Second; interval > 0 {
+		go sshKeepaliveLoop(sshConn, interval, srv.policy.keepaliveCountMax, sess.done,
+			func() { _ = sshConn.Close() })
+	}
+	if timeout := time.Duration(srv.policy.idleTimeout) * time.Second; timeout > 0 {
+		go sshIdleWatchdog(sess, timeout, sess.done,
+			func() { _ = sshConn.Close() })
+	}
+
 	// Reject every global request (WantReply -> false). This denies reverse
 	// forwarding (tcpip-forward) and everything else; only direct-tcpip channels below
 	// are served.
@@ -267,11 +377,92 @@ func (m *sshManager) handleConn(srv *sshServer, nConn net.Conn) {
 			_ = nc.Reject(ssh.Prohibited, "only direct-tcpip is permitted")
 			continue
 		}
+		if !sess.tryAdmitChannel(srv.policy.maxSessions) {
+			// Over the maxSessions cap: administratively prohibited, exactly what
+			// OpenSSH answers when MaxSessions is exhausted.
+			_ = nc.Reject(ssh.Prohibited, "too many concurrent channels (maxSessions)")
+			continue
+		}
 		go m.handleDirectTCPIP(srv, sess, nc)
 	}
 
 	m.removeSession(sess)
 	sshConn.Close()
+}
+
+// keepaliveRequest is the openssh-style global request name the server probes
+// with. Clients answer unknown global requests with a failure reply, which is
+// exactly what a liveness probe wants: a reply, of any kind.
+const keepaliveRequest = "keepalive@openssh.com"
+
+// sshKeepaliveLoop sends one want-reply keepalive every interval and drops the
+// connection after countMax consecutive probes go unanswered (the OpenSSH
+// ClientAliveInterval/ClientAliveCountMax contract, server-side, which
+// golang.org/x/crypto/ssh has no built-in for).
+//
+// A reply of ANY kind — success or the failure an unknown-request answer is —
+// proves the peer's transport is alive and resets the miss counter. A probe that
+// is not answered within one interval counts as a miss; a transport error
+// (SendRequest returns one the moment the mux notices a dead peer) drops
+// immediately.
+func sshKeepaliveLoop(conn ssh.Conn, interval time.Duration, countMax int, done <-chan struct{}, drop func()) {
+	misses := 0
+	for {
+		select {
+		case <-done:
+			return
+		case <-time.After(interval):
+		}
+		replied := make(chan error, 1)
+		go func() {
+			_, _, err := conn.SendRequest(keepaliveRequest, true, nil)
+			replied <- err
+		}()
+		select {
+		case err := <-replied:
+			if err != nil {
+				drop()
+				return
+			}
+			misses = 0
+		case <-time.After(interval):
+			// The probe was sent but not answered in time. The SendRequest goroutine
+			// stays blocked until the mux notices the dead peer or the connection
+			// closes — dropping here (bounded at countMax misses) is what unblocks it.
+			misses++
+			if misses >= countMax {
+				drop()
+				return
+			}
+		}
+	}
+}
+
+// sshIdleWatchdog drops the connection when its channels have carried no traffic
+// for the whole timeout. The clock is sess.lastActive (fed by activityReader, so
+// a byte in either direction is activity); keepalive probes are deliberately not
+// activity. It polls at timeout/4, clamped so very short timeouts still work and
+// very long ones do not spin.
+func sshIdleWatchdog(sess *sshSession, timeout time.Duration, done <-chan struct{}, drop func()) {
+	tick := timeout / 4
+	if tick > 5*time.Second {
+		tick = 5 * time.Second
+	}
+	if tick < 50*time.Millisecond {
+		tick = 50 * time.Millisecond
+	}
+	for {
+		select {
+		case <-done:
+			return
+		case <-time.After(tick):
+		}
+		last := time.Unix(0, sess.lastActive.Load())
+		if time.Since(last) >= timeout {
+			drop()
+			return
+		}
+	}
 }
 
 // directTCPIP is the parsed payload of a direct-tcpip channel-open (RFC 4254 7.2).
@@ -323,6 +514,10 @@ func sshReadUint32(b []byte) (uint32, []byte, bool) {
 // the UDP bridge; anything else is a plain TCP CONNECT dialed through Xray's socks
 // inbound with the account email as the socks username (so Xray routes it per client).
 func (m *sshManager) handleDirectTCPIP(srv *sshServer, sess *sshSession, nc ssh.NewChannel) {
+	// The slot this channel holds (counted by tryAdmitChannel in the chans loop)
+	// is held until this handler is done, whatever way it ends.
+	defer sess.releaseChannel()
+
 	d, ok := parseDirectTCPIP(nc.ExtraData())
 	if !ok {
 		_ = nc.Reject(ssh.ConnectionFailed, "bad direct-tcpip request")
@@ -337,7 +532,7 @@ func (m *sshManager) handleDirectTCPIP(srv *sshServer, sess *sshSession, nc ssh.
 			return
 		}
 		go ssh.DiscardRequests(chReqs)
-		m.handleUdpgw(srv, sess, ch)
+		m.handleUdpgw(srv, sess, &activityChannel{Channel: ch, sess: sess})
 		return
 	}
 
@@ -354,9 +549,11 @@ func (m *sshManager) handleDirectTCPIP(srv *sshServer, sess *sshSession, nc ssh.
 	go ssh.DiscardRequests(chReqs)
 
 	// client -> upstream is the account's UPLOAD; upstream -> client its DOWNLOAD.
+	// Both readers are activity-wrapped (idle clock); the accounting inside
+	// copyCount is untouched.
 	done := make(chan struct{}, 2)
 	go func() {
-		copyCount(upstream, ch, &sess.acct.up)
+		copyCount(upstream, &activityReader{r: ch, sess: sess}, &sess.acct.up)
 		if hc, ok := upstream.(interface{ CloseWrite() error }); ok {
 			// Half-close is a courtesy signal; the full Close below is the one
 			// that matters, so a failed CloseWrite is ignored.
@@ -365,7 +562,7 @@ func (m *sshManager) handleDirectTCPIP(srv *sshServer, sess *sshSession, nc ssh.
 		done <- struct{}{}
 	}()
 	go func() {
-		copyCount(ch, upstream, &sess.acct.down)
+		copyCount(ch, &activityReader{r: upstream, sess: sess}, &sess.acct.down)
 		_ = ch.CloseWrite()
 		done <- struct{}{}
 	}()

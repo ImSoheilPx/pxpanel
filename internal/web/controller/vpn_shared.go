@@ -34,6 +34,7 @@ var (
 	protoMTPROTO      = defaults.ProtoMTProto
 	protoMTPROTOC     = defaults.ProtoMTProtoC
 	protoSSH          = defaults.ProtoSSH
+	protoMTPROTOWEB   = defaults.ProtoMTProtoWeb
 	protoWireguardXra = model.Protocol("wireguard") // the Xray-native variant
 )
 

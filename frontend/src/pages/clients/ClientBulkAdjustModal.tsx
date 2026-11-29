@@ -192,7 +192,7 @@ export default function ClientBulkAdjustModal({
                       <FormField
                         name="adTag"
                         label={t('pages.clients.mtprotoAdTag')}
-                        extra={t('pages.clients.bulkAdTagHint')}
+                        tooltip={t('pages.clients.bulkAdTagHint')}
                       >
                         <Input placeholder={t('pages.clients.bulkFlowNoChange')} allowClear />
                       </FormField>

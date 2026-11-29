@@ -24,6 +24,7 @@ import { TLS_FLOW_CONTROL, TRAFFIC_RESETS } from '@/schemas/primitives';
 import { DateTimePicker, SelectAllClearButtons, selectTagRender } from '@/components/form';
 import { FormField } from '@/components/form/rhf';
 import { useClients, type InboundOption } from '@/hooks/useClients';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useFail2banStatusQuery, getLimitIpNotice } from '@/api/queries/useFail2banStatusQuery';
 import ClientRenewalFields from './ClientRenewalFields';
 import { ClientBulkAddFormSchema, type ClientBulkAddFormValues } from '@/schemas/client';
@@ -88,6 +89,7 @@ export default function ClientBulkAddModal({
 }: ClientBulkAddModalProps) {
   const { t } = useTranslation();
   const uid = useId();
+  const { isMobile } = useMediaQuery();
   const [messageApi, messageContextHolder] = message.useMessage();
   const { bulkCreate } = useClients({ list: false });
 
@@ -254,7 +256,13 @@ export default function ClientBulkAddModal({
         cancelText={t('close')}
         confirmLoading={saving}
         mask={{ closable: false }}
-        width={640}
+        width={isMobile ? '100vw' : 640}
+        style={isMobile ? { top: 0, paddingBottom: 0 } : undefined}
+        styles={
+          isMobile
+            ? { body: { maxHeight: 'calc(100vh - 120px)', overflowY: 'auto', overflowX: 'hidden' } }
+            : undefined
+        }
         onOk={submit}
         onCancel={() => onOpenChange(false)}
       >
@@ -278,6 +286,7 @@ export default function ClientBulkAddModal({
                 onChange={(v) => methods.setValue('inboundIds', v)}
                 options={inboundOptions}
                 placeholder={t('pages.clients.selectInbound')}
+                style={{ width: '100%' }}
                 showSearch={{
                   filterOption: (input, option) =>
                     ((option?.label as string) || '').toLowerCase().includes(input.toLowerCase()),

@@ -61,6 +61,7 @@ export const ClientRecordSchema = z
     forwardedPorts: z.string().optional(),
     secret: z.string().optional(),
     adTag: z.string().optional(),
+    adtagEnable: z.boolean().optional(),
     createdAt: z.number().optional(),
     updatedAt: z.number().optional(),
   })

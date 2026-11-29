@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type Key } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -27,6 +27,7 @@ import {
   ApartmentOutlined,
   CheckCircleOutlined,
   ClusterOutlined,
+  DeleteOutlined,
   DownloadOutlined,
   FileTextOutlined,
   PauseCircleOutlined,
@@ -40,7 +41,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AppSidebar from '@/layouts/AppSidebar';
 import { setMessageInstance } from '@/utils/messageBus';
-import type { CoreStatus } from '@/schemas/api/vpn';
+import type { CoreStatus, ProvisionStep } from '@/schemas/api/vpn';
 import {
   useVpnCoreCatalog,
   useVpnCoreLogs,
@@ -77,6 +78,19 @@ function CoreStateTag({ state }: { state: string }) {
   );
 }
 
+// Provision steps arrive from the backend as {name, ok, warn, msg, log}
+// (internal/vpn/pkgmgr/pkgmgr.go) while the zod schema only pins `ok` and
+// passes the rest through loose, so the step's text is read off the
+// passthrough index signature instead of the legacy what/detail fields.
+function stepText(step: ProvisionStep, field: string): string {
+  const value: unknown = step[field];
+  return typeof value === 'string' ? value : '';
+}
+
+function stepWarned(step: ProvisionStep): boolean {
+  return step.warn === true;
+}
+
 export default function CoreSettingsPage() {
   const { t } = useTranslation();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
@@ -91,6 +105,10 @@ export default function CoreSettingsPage() {
   const [consoleMode, setConsoleMode] = useState<'provision' | 'uninstall'>('provision');
   const [logsFor, setLogsFor] = useState<string | null>(null);
   const [configFor, setConfigFor] = useState<string | null>(null);
+  // Bulk operations: checkbox selection over the cores table; the toolbar
+  // above it only appears while at least one row is checked.
+  const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
+  const selectedCores = useMemo(() => selectedRowKeys.map(String), [selectedRowKeys]);
 
   const { status, loading, refetch } = useVpnCoreStatus(consoleOpen ? 5000 : 20000);
   const catalog = useVpnCoreCatalog();
@@ -242,61 +260,163 @@ export default function CoreSettingsPage() {
     });
   }, [modal, catalog, startProvision, refetch, messageApi, t]);
 
-  const onUninstall = useCallback(() => {
-    const uninstallable = (catalog?.cores ?? []).filter(
-      (entry) => entry.installed && !entry.builtin,
-    );
-    let selected: string[] = uninstallable.map((entry) => entry.name);
-    let inboundsMode: 'delete' | 'keep' = 'delete';
-    modal.confirm({
-      title: t('pages.core.uninstallTitle'),
-      content: (
-        <div>
-          <p>{t('pages.core.uninstallDesc')}</p>
-          <Checkbox.Group
-            defaultValue={selected}
-            options={uninstallable.map((entry) => ({
-              label: `${t(`pages.core.coreNames.${entry.name}`)} (${entry.inbounds})`,
-              value: entry.name,
-            }))}
-            onChange={(checked) => {
-              selected = checked as string[];
-            }}
-          />
-          <p style={{ marginTop: 12 }}>{t('pages.core.uninstallInboundsQuestion')}</p>
-          <Tooltip title={t('pages.core.uninstallInboundsModeHint')}>
-            <Select
-              defaultValue="delete"
-              style={{ width: 240 }}
-              aria-label={t('pages.core.uninstallInboundsQuestion')}
-              options={[
-                { value: 'delete', label: t('pages.core.uninstallDeleteInbounds') },
-                { value: 'keep', label: t('pages.core.uninstallKeepInbounds') },
-              ]}
-              onChange={(value) => {
-                inboundsMode = value as 'delete' | 'keep';
+  // Shared uninstall flow: the header button presets nothing (every
+  // uninstallable core starts checked), the bulk toolbar presets the checked
+  // rows. Both post the checked set with the chosen inbounds mode, then open
+  // the shared console over the run.
+  const openUninstall = useCallback(
+    (preset: string[]) => {
+      const uninstallable = (catalog?.cores ?? []).filter(
+        (entry) => entry.installed && !entry.builtin,
+      );
+      const preselected = uninstallable
+        .map((entry) => entry.name)
+        .filter((name) => preset.includes(name));
+      if (preset.length > 0 && preselected.length === 0) {
+        messageApi.info(t('pages.core.bulkNothingUninstallable'));
+        return;
+      }
+      let selected: string[] =
+        preselected.length > 0 ? preselected : uninstallable.map((entry) => entry.name);
+      let inboundsMode: 'delete' | 'keep' = 'delete';
+      modal.confirm({
+        title: t('pages.core.uninstallTitle'),
+        content: (
+          <div>
+            <p>{t('pages.core.uninstallDesc')}</p>
+            <Checkbox.Group
+              defaultValue={selected}
+              options={uninstallable.map((entry) => ({
+                label: `${t(`pages.core.coreNames.${entry.name}`)} (${entry.inbounds})`,
+                value: entry.name,
+              }))}
+              onChange={(checked) => {
+                selected = checked as string[];
               }}
             />
-          </Tooltip>
-        </div>
-      ),
-      width: 560,
-      okText: t('pages.core.uninstall'),
-      okType: 'danger',
+            <p style={{ marginTop: 12 }}>{t('pages.core.uninstallInboundsQuestion')}</p>
+            <Tooltip title={t('pages.core.uninstallInboundsModeHint')}>
+              <Select
+                defaultValue="delete"
+                style={{ width: 240 }}
+                aria-label={t('pages.core.uninstallInboundsQuestion')}
+                options={[
+                  { value: 'delete', label: t('pages.core.uninstallDeleteInbounds') },
+                  { value: 'keep', label: t('pages.core.uninstallKeepInbounds') },
+                ]}
+                onChange={(value) => {
+                  inboundsMode = value as 'delete' | 'keep';
+                }}
+              />
+            </Tooltip>
+          </div>
+        ),
+        width: 560,
+        okText: t('pages.core.uninstall'),
+        okType: 'danger',
+        cancelText: t('cancel'),
+        onOk: async () => {
+          if (selected.length === 0) return;
+          const state = await startUninstall(selected, inboundsMode);
+          if (state) {
+            setConsoleMode('uninstall');
+            setConsoleOpen(true);
+            setSelectedRowKeys([]);
+            void refetch();
+          } else {
+            messageApi.error(t('somethingWentWrong'));
+          }
+        },
+      });
+    },
+    [modal, catalog, startUninstall, refetch, messageApi, t],
+  );
+
+  const onUninstall = useCallback(() => openUninstall([]), [openUninstall]);
+
+  // --- bulk operations over the table's checked rows -------------------------
+
+  // Install the selected rows that are real install targets: derived rows
+  // (ipsec, radius) and builtins have nothing of their own to provision, and
+  // posting an all-filtered-out list would fall through to an all-cores run.
+  const onBulkInstall = useCallback(() => {
+    const targets = selectedCores.filter((core) => installableNames.has(core));
+    if (targets.length === 0) {
+      messageApi.info(t('pages.core.bulkNothingInstallable'));
+      return;
+    }
+    modal.confirm({
+      title: t('pages.core.bulkInstallConfirm', { count: targets.length }),
+      content: t('pages.core.bulkInstallDesc'),
+      okText: t('pages.core.install'),
       cancelText: t('cancel'),
       onOk: async () => {
-        if (selected.length === 0) return;
-        const state = await startUninstall(selected, inboundsMode);
+        const state = await startProvision(targets);
         if (state) {
-          setConsoleMode('uninstall');
+          setConsoleMode('provision');
           setConsoleOpen(true);
+          setSelectedRowKeys([]);
           void refetch();
         } else {
           messageApi.error(t('somethingWentWrong'));
         }
       },
     });
-  }, [modal, catalog, startUninstall, refetch, messageApi, t]);
+  }, [modal, selectedCores, installableNames, startProvision, refetch, messageApi, t]);
+
+  // Restart every selected core sequentially; failures are collected across
+  // the loop and reported once so one unresponsive core doesn't mask the rest.
+  const onBulkRestart = useCallback(async () => {
+    const failed: string[] = [];
+    for (const core of selectedCores) {
+      const msg = await restart(core);
+      if (!msg?.success) failed.push(core);
+    }
+    if (failed.length > 0) {
+      messageApi.error(t('pages.core.bulkFailed', { cores: failed.join(', ') }));
+    } else {
+      messageApi.success(t('pages.core.toasts.restarted'));
+    }
+    setSelectedRowKeys([]);
+    void refetch();
+  }, [selectedCores, restart, messageApi, t, refetch]);
+
+  // Stop only the selected cores that are running, mirroring the per-row Stop
+  // button which exists on running rows alone.
+  const onBulkStop = useCallback(() => {
+    const targets = (status?.cores ?? [])
+      .filter((core) => selectedCores.includes(core.name) && core.state === 'running')
+      .map((core) => core.name);
+    if (targets.length === 0) {
+      messageApi.info(t('pages.core.bulkNothingRunning'));
+      return;
+    }
+    modal.confirm({
+      title: t('pages.core.bulkStopConfirm', { count: targets.length }),
+      okText: t('pages.core.stop'),
+      okType: 'danger',
+      cancelText: t('cancel'),
+      onOk: async () => {
+        const failed: string[] = [];
+        for (const core of targets) {
+          const msg = await stop(core);
+          if (!msg?.success) failed.push(core);
+        }
+        if (failed.length > 0) {
+          messageApi.error(t('pages.core.bulkFailed', { cores: failed.join(', ') }));
+        } else {
+          messageApi.success(t('pages.core.toasts.stopped'));
+        }
+        setSelectedRowKeys([]);
+        void refetch();
+      },
+    });
+  }, [modal, status, selectedCores, stop, refetch, messageApi, t]);
+
+  const onBulkUninstall = useCallback(
+    () => openUninstall(selectedCores),
+    [openUninstall, selectedCores],
+  );
 
   const system = status?.system;
   const steps =
@@ -326,11 +446,18 @@ export default function CoreSettingsPage() {
         dataIndex: 'state',
         render: (state: string) => <CoreStateTag state={state} />,
       },
-      { title: t('pages.core.detail'), dataIndex: 'detail', ellipsis: true },
+      {
+        title: t('pages.core.detail'),
+        dataIndex: 'detail',
+        ellipsis: true,
+        // Secondary columns collapse away under 768px; Core/Status/Actions stay.
+        responsive: ['md'],
+      },
       {
         title: t('pages.core.inbounds'),
         dataIndex: 'inbounds',
         align: 'center',
+        responsive: ['md'],
         render: (count) => count ?? 0,
       },
       {
@@ -544,12 +671,65 @@ export default function CoreSettingsPage() {
                         </Tooltip>
                       </Space>
                     </div>
+                    {selectedRowKeys.length > 0 && (
+                      <Space
+                        wrap
+                        size={8}
+                        className="bulk-toolbar"
+                        style={{ marginBottom: 12 }}
+                        role="toolbar"
+                        aria-label={t('pages.core.bulkToolbar')}
+                      >
+                        <Tooltip title={t('pages.core.bulkInstallHint')}>
+                          <Button
+                            type="primary"
+                            icon={<DownloadOutlined aria-hidden />}
+                            aria-label={t('pages.core.bulkInstall')}
+                            onClick={onBulkInstall}
+                          >
+                            {t('pages.core.bulkInstall')}
+                          </Button>
+                        </Tooltip>
+                        <Tooltip title={t('pages.core.bulkRestartHint')}>
+                          <Button
+                            icon={<ReloadOutlined aria-hidden />}
+                            aria-label={t('pages.core.bulkRestart')}
+                            onClick={() => void onBulkRestart()}
+                          >
+                            {t('pages.core.bulkRestart')}
+                          </Button>
+                        </Tooltip>
+                        <Tooltip title={t('pages.core.bulkStopHint')}>
+                          <Button
+                            icon={<PauseCircleOutlined aria-hidden />}
+                            aria-label={t('pages.core.bulkStop')}
+                            onClick={onBulkStop}
+                          >
+                            {t('pages.core.bulkStop')}
+                          </Button>
+                        </Tooltip>
+                        <Tooltip title={t('pages.core.bulkUninstallHint')}>
+                          <Button
+                            danger
+                            icon={<DeleteOutlined aria-hidden />}
+                            aria-label={t('pages.core.bulkUninstall')}
+                            onClick={onBulkUninstall}
+                          >
+                            {t('pages.core.bulkUninstall')}
+                          </Button>
+                        </Tooltip>
+                      </Space>
+                    )}
                     <Table<CoreStatus>
                       rowKey="name"
                       size="small"
                       loading={loading}
                       columns={statusColumns}
                       dataSource={status?.cores ?? []}
+                      rowSelection={{
+                        selectedRowKeys,
+                        onChange: (keys) => setSelectedRowKeys(keys),
+                      }}
                       pagination={false}
                       scroll={{ x: 'max-content' }}
                       locale={{ emptyText: t('noData') }}
@@ -559,7 +739,7 @@ export default function CoreSettingsPage() {
                 {system && (
                   <Col span={24}>
                     <Card size="small" hoverable title={t('pages.core.system')}>
-                      <Descriptions size="small" column={2}>
+                      <Descriptions size="small" column={isMobile ? 1 : 2}>
                         <Descriptions.Item
                           label={
                             <Tooltip title={t('pages.core.ipForwardHint')}>
@@ -636,7 +816,8 @@ export default function CoreSettingsPage() {
               ? t('pages.core.provisionConsole')
               : t('pages.core.uninstallConsole')
           }
-          width={720}
+          width={isMobile ? '100vw' : 720}
+          style={isMobile ? { top: 0, paddingBottom: 0, maxWidth: '100vw' } : undefined}
         >
           <Spin spinning={consoleRunning} aria-live="off">
             {steps.length === 0 ? (
@@ -646,10 +827,10 @@ export default function CoreSettingsPage() {
                 {steps.map((step, index) => (
                   <Alert
                     key={index}
-                    type={step.ok ? 'success' : 'error'}
+                    type={step.ok ? (stepWarned(step) ? 'warning' : 'success') : 'error'}
                     showIcon
-                    message={step.what}
-                    description={step.detail || undefined}
+                    message={stepText(step, 'name')}
+                    description={stepText(step, 'msg') || undefined}
                   />
                 ))}
                 {kept.length > 0 && (

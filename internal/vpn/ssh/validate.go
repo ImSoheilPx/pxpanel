@@ -47,7 +47,51 @@ func validateSshSettings(m map[string]any) error {
 	if _, _, err := optString(m, "hostKey"); err != nil {
 		return err
 	}
+	// The connection-hygiene settings (v1.0.22). Every one is optional with a
+	// documented 0/default reading; only a value that parses but cannot work — a
+	// negative, or one past its sane bound — is refused here. The server clamps
+	// negatives at enforcement anyway (a blob can arrive by import), but refusing
+	// them at save keeps the stored JSON honest.
+	if err := checkSeconds(m, "keepaliveInterval", 86400); err != nil {
+		return err
+	}
+	if err := checkSeconds(m, "keepaliveCountMax", 64); err != nil {
+		return err
+	}
+	if err := checkSeconds(m, "maxSessions", 1024); err != nil {
+		return err
+	}
+	if err := checkSeconds(m, "idleTimeout", 86400); err != nil {
+		return err
+	}
+	if err := checkSeconds(m, "loginGraceTime", 3600); err != nil {
+		return err
+	}
+	if _, _, err := optBool(m, "bannerEnable"); err != nil {
+		return err
+	}
+	if s, present, err := optString(m, "banner"); err != nil {
+		return err
+	} else if present && len(s) > sshMaxBannerBytes {
+		return common.NewErrorf(`"banner" is %d bytes, the maximum is %d (it is sent on the wire before authentication)`, len(s), sshMaxBannerBytes)
+	}
 	return checkExternalProxy(m)
+}
+
+// checkSeconds bounds one of the seconds-valued settings: optional, whole-number,
+// and 0 (off/default) or 1..max.
+func checkSeconds(m map[string]any, key string, max int) error {
+	v, present, err := optInt(m, key)
+	if err != nil {
+		return err
+	}
+	if !present {
+		return nil
+	}
+	if v < 0 || v > max {
+		return common.NewErrorf(`"%s" must be 0 (off/default) or 1-%d (got %d)`, key, max, v)
+	}
+	return nil
 }
 
 // checkUserLimitStrategy mirrors the IPLimitStrategy guard in validateInboundConfig:
@@ -116,6 +160,21 @@ func checkUserLimit(m map[string]any) error {
 		return common.NewErrorf(`"userLimit" must be 0 (no limit) or 1-%d (got %d)`, maxUserLimit, k)
 	}
 	return nil
+}
+
+// optBool reports a boolean-valued field's presence separately from its value, the
+// same reading the mtproto validator uses: an ABSENT key and an explicit false are
+// different answers, and only a value of the wrong JSON type is an error here.
+func optBool(m map[string]any, key string) (bool, bool, error) {
+	v, ok := m[key]
+	if !ok || v == nil {
+		return false, false, nil
+	}
+	b, ok := v.(bool)
+	if !ok {
+		return false, false, common.NewErrorf("%q must be true or false", key)
+	}
+	return b, true, nil
 }
 
 // checkEnum accepts an absent or empty value (every one of these fields has a

@@ -40,7 +40,8 @@ var (
 
 // latchCoreKey normalizes the two mtproto planes onto their single shared
 // daemon: stopping or starting either core stops/starts the same telemt
-// children, so they share one latch.
+// children, so they share one latch. mtproto-web deliberately does NOT share
+// it: it is a separate in-binary sidecar with its own listeners.
 func latchCoreKey(name string) string {
 	if name == "mtproto-c" {
 		return "mtproto"
@@ -139,6 +140,9 @@ func (s *CoreService) restartCore(name string) error {
 		return s.mtproto.RestartServices()
 	case "ssh":
 		return s.ssh.RestartServices()
+	case "mtproto-web":
+		// The in-binary relay: a listener reconcile, not a process restart.
+		return s.mtprotoWeb.RestartServices()
 	case "radius":
 		return radius.RestartRadius()
 	case "ipsec":
@@ -153,7 +157,7 @@ func (s *CoreService) restartCore(name string) error {
 // one failing core doesn't abort the rest.
 func (s *CoreService) RestartAll() error {
 	var errs []string
-	for _, name := range []string{"xray", "l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wgc", "awg", "gre", "mtproto", "mtproto-c", "ssh", "radius"} {
+	for _, name := range []string{"xray", "l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wgc", "awg", "gre", "mtproto", "mtproto-c", "ssh", "mtproto-web", "radius"} {
 		if err := s.RestartCore(name); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", name, err))
 		}
@@ -216,6 +220,9 @@ func (s *CoreService) stopCore(name string) error {
 		return s.mtproto.StopServices()
 	case "ssh":
 		return s.ssh.StopServices()
+	case "mtproto-web":
+		// StopServices closes the relay listeners and every session on them.
+		return s.mtprotoWeb.StopServices()
 	case "radius":
 		return radius.StopRadius()
 	case "ipsec":
@@ -284,6 +291,12 @@ func (s *CoreService) CoreLogs(name string) string {
 			running = "yes"
 		}
 		return fmt.Sprintf("SSH gateway runs in-binary (no daemon log).\nListener(s) bound: %s\n\n%s", running, filterLogs("SSH:"))
+	case "mtproto-web":
+		running := "no"
+		if s.mtprotoWeb.AnyRunning() {
+			running = "yes"
+		}
+		return fmt.Sprintf("MTProto-Web relay runs in-binary (no daemon log).\nListener(s) bound: %s\n\n%s", running, filterLogs("MTProto-Web:"))
 	case "xray":
 		out := filterLogs("xray")
 		if out == "" && XrayResult != nil {

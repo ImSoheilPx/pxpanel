@@ -241,6 +241,11 @@ var coreCatalog = []coreSpec{
 		desc: "SSH tunnel gateway, served by the panel itself", builtin: true,
 	},
 	{
+		name: "mtproto-web", title: "MTProto-Web", backend: "Built-in (pxpanel)",
+		desc:    "Telegram WEB-proxy relay (bridge page + frame relay), served by the panel itself",
+		builtin: true,
+	},
+	{
 		name: "xray", title: "Xray", backend: "Xray-core",
 		desc: "The Xray data plane every other core routes through", builtin: true,
 	},

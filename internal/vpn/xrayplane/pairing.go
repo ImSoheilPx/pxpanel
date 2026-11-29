@@ -43,10 +43,13 @@ func IsVpnProtocol(p model.Protocol) bool {
 // IsRelayProtocol reports whether p is a relay: it terminates its own protocol
 // outside Xray (telemt for mtproto, the in-binary gateway for ssh) and reaches
 // Xray through a PAIRED socks inbound the panel builds separately
-// (GetSocksConfig), sharing this inbound's tag.
+// (GetSocksConfig), sharing this inbound's tag. mtproto-web is the same class
+// of non-Xray in-binary listener minus the pairing — its streams dial the
+// mtproto backend directly, so the Xray-native render path must skip it too.
 // (vpn-ui web/service/inbound.go isRelayProtocol.)
 func IsRelayProtocol(p model.Protocol) bool {
-	return p == defaults.ProtoMTProto || p == defaults.ProtoMTProtoC || p == defaults.ProtoSSH
+	return p == defaults.ProtoMTProto || p == defaults.ProtoMTProtoC ||
+		p == defaults.ProtoSSH || p == defaults.ProtoMTProtoWeb
 }
 
 // GetDokodemoConfig builds the paired dokodemo-door inbound config for Xray.

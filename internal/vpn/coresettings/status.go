@@ -28,6 +28,7 @@ import (
 	gresvc "github.com/ImSoheilPx/pxpanel/internal/vpn/gre"
 	l2tpsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/l2tp"
 	mtpsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/mtproto"
+	mtwebsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/mtprotoweb"
 	ocsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/ocserv"
 	ovpnsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/openvpn"
 	pptpsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/pptp"
@@ -112,17 +113,18 @@ var (
 // Like the other services it is a zero-value-usable value type; its methods are
 // stateless (they read the DB and probe the host), so a fresh copy works.
 type CoreService struct {
-	l2tp    l2tpsvc.L2tpService
-	pptp    pptpsvc.PptpService
-	openvpn ovpnsvc.OpenVpnService
-	ocserv  ocsvc.OcservService
-	sstp    sstpsvc.SstpService
-	ikev2   ikev2.Ikev2Service
-	wgc     wgcsvc.WgcService
-	awg     awgsvc.AwgService
-	gre     gresvc.GreService
-	mtproto mtpsvc.MtprotoService
-	ssh     sshsvc.SshService
+	l2tp       l2tpsvc.L2tpService
+	pptp       pptpsvc.PptpService
+	openvpn    ovpnsvc.OpenVpnService
+	ocserv     ocsvc.OcservService
+	sstp       sstpsvc.SstpService
+	ikev2      ikev2.Ikev2Service
+	wgc        wgcsvc.WgcService
+	awg        awgsvc.AwgService
+	gre        gresvc.GreService
+	mtproto    mtpsvc.MtprotoService
+	ssh        sshsvc.SshService
+	mtprotoWeb mtwebsvc.MtprotoWebService
 }
 
 // --------------------------------------------------------------------------- //
@@ -330,6 +332,7 @@ func (s *CoreService) GetCoresStatus() []CoreStatus {
 		s.mtprotoStatus(),
 		s.mtprotoCStatus(),
 		s.sshStatus(),
+		s.mtprotoWebStatus(),
 		s.radiusStatus(),
 	}
 
@@ -817,6 +820,25 @@ func (s *CoreService) sshStatus() CoreStatus {
 	return cs
 }
 
+// mtprotoWebStatus reports the MTProto-Web core: an in-binary relay like SSH,
+// so it is always installed, and "running" means at least one bridge listener
+// is bound (the listener-bound probe, like the SSH row's AnyRunning).
+func (s *CoreService) mtprotoWebStatus() CoreStatus {
+	cs := CoreStatus{Name: "mtproto-web"}
+	cs.Version = config.GetPanelVersion()
+	inbounds, _ := s.mtprotoWeb.GetMtprotoWebInbounds()
+	cs.Inbounds = len(inbounds)
+	switch {
+	case cs.Inbounds == 0:
+		cs.State = CoreIdle
+	case s.mtprotoWeb.AnyRunning():
+		cs.State = CoreRunning
+	default:
+		cs.State = CoreStopped
+	}
+	return cs
+}
+
 // --------------------------------------------------------------------------- //
 //  Module version readers — mirrors of the protocol packages' unexported
 //  probes (wgc.wireguardModuleVersion / awg.amneziawgModuleVersion).
@@ -1154,6 +1176,8 @@ func (s *CoreService) inboundCountsByCore() map[string]int {
 	add("mtproto-c", mtc, err)
 	ssh, err := s.ssh.GetSshInbounds()
 	add("ssh", len(ssh), err)
+	mtweb, err := s.mtprotoWeb.GetMtprotoWebInbounds()
+	add("mtproto-web", len(mtweb), err)
 	return counts
 }
 

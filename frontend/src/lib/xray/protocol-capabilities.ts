@@ -85,13 +85,14 @@ export function canEnableStream(values: { protocol: string }): boolean {
   return STREAM_PROTOCOLS.includes(values.protocol);
 }
 
-// mtproto, mtproto-c and amneziawg are served by an external process/interface,
-// not Xray, so the Xray sniffing block does not apply to any of them. Every
-// other inbound supports sniffing.
+// mtproto, mtproto-c, mtproto-web and amneziawg are served by an external
+// process/interface, not Xray, so the Xray sniffing block does not apply to any
+// of them. Every other inbound supports sniffing.
 export function canEnableSniffing(values: { protocol: string }): boolean {
   return (
     values.protocol !== 'mtproto' &&
     values.protocol !== 'mtproto-c' &&
+    values.protocol !== 'mtproto-web' &&
     values.protocol !== 'amneziawg' &&
     values.protocol !== 'tuic'
   );

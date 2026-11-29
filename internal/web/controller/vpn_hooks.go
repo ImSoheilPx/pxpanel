@@ -17,6 +17,7 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ikev2"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/l2tp"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/mtproto"
+	"github.com/ImSoheilPx/pxpanel/internal/vpn/mtprotoweb"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ocserv"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/openvpn"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/pptp"
@@ -31,17 +32,18 @@ import (
 // is a stateless value type (zero value usable), exactly like the source's
 // zero-value InboundController.
 type vpnHooks struct {
-	l2tp    l2tp.L2tpService
-	pptp    pptp.PptpService
-	openvpn openvpn.OpenVpnService
-	ocserv  ocserv.OcservService
-	sstp    sstp.SstpService
-	ikev2   ikev2.Ikev2Service
-	wgc     wgc.WgcService
-	awg     awg.AwgService
-	gre     gre.GreService
-	mtproto mtproto.MtprotoService
-	ssh     ssh.SshService
+	l2tp       l2tp.L2tpService
+	pptp       pptp.PptpService
+	openvpn    openvpn.OpenVpnService
+	ocserv     ocserv.OcservService
+	sstp       sstp.SstpService
+	ikev2      ikev2.Ikev2Service
+	wgc        wgc.WgcService
+	awg        awg.AwgService
+	gre        gre.GreService
+	mtproto    mtproto.MtprotoService
+	ssh        ssh.SshService
+	mtprotoWeb mtprotoweb.MtprotoWebService
 }
 
 // operatorHold logs once per call site when a manually-stopped core skips its
@@ -302,6 +304,34 @@ func (h *vpnHooks) sshChanged(clientOnly bool) {
 	h.needRestart()
 }
 
+// --- MTProto-Web ------------------------------------------------------------
+
+// The mtproto-web relay is an in-binary sidecar (like the SSH gateway): a
+// settings change reconciles its LISTENERS, it has no per-user accounts to
+// kill sessions for, and the manual-stop latch (operatorHold) is honored the
+// same way every other hook honors it. There is no Xray-facing state on this
+// protocol — the relay dials the mtproto sidecar directly — so no core
+// restart is requested from here.
+
+func (h *vpnHooks) onMtprotoWebChanged()       { h.mtprotoWebChanged(false) }
+func (h *vpnHooks) onMtprotoWebClientChanged() { h.mtprotoWebChanged(true) }
+
+func (h *vpnHooks) mtprotoWebChanged(clientOnly bool) {
+	if !clientOnly {
+		if operatorHold("mtproto-web") {
+			// core manually stopped: do not re-bind its listeners
+		} else if err := h.mtprotoWeb.RestartServices(); err != nil {
+			logger.Warning("MTProto-Web: service restart failed:", err)
+		}
+	} else if !operatorHold("mtproto-web") {
+		// Client-plane writes cannot apply to a clientless protocol, but a
+		// first-enable edit may need the listener started if it is down.
+		if err := h.mtprotoWeb.EnsureServicesRunning(); err != nil {
+			logger.Warning("MTProto-Web: ensure-running failed:", err)
+		}
+	}
+}
+
 // --- WireGuard-C / AmneziaWG / GRE ------------------------------------------
 
 func (h *vpnHooks) onWgcChanged()       { h.wgcChanged(false) }
@@ -418,6 +448,8 @@ func (h *vpnHooks) reconcileForInbounds(inboundIds []int, needRestart bool) {
 			h.onMtprotoClientChanged()
 		case protoSSH:
 			h.onSshClientChanged()
+		case protoMTPROTOWEB:
+			h.onMtprotoWebClientChanged()
 		case protoWireguardXra:
 			// Xray-native, so it needs the core restarted like every other default
 			// case below, but its peers do not exist until the keys and tunnel
@@ -468,6 +500,8 @@ func (h *vpnHooks) reconcileInboundLevel(protocols map[xrayProtocol]bool) {
 			h.onMtprotoChanged()
 		case protoSSH:
 			h.onSshChanged()
+		case protoMTPROTOWEB:
+			h.onMtprotoWebChanged()
 		case protoWireguardXra:
 			// Xray-native wireguard has no daemon, but its peers must exist before
 			// the core reads the config, and the core must then be restarted.

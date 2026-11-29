@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Modal, Select, Space, Spin, Tooltip, message } from 'antd';
 
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { CoreConfigTarget } from '@/schemas/api/vpn';
 import { useVpnCoreConfig, useVpnCoreMutations } from '@/api/queries/useVpnCore';
 
@@ -16,6 +17,7 @@ interface Props {
 // logs and the refreshed target list.
 export default function CoreConfigModal({ core, onClose }: Props) {
   const { t } = useTranslation();
+  const { isMobile } = useMediaQuery();
   const [messageApi] = message.useMessage();
   const query = useVpnCoreConfig(core);
   const { saveConfig } = useVpnCoreMutations();
@@ -73,7 +75,8 @@ export default function CoreConfigModal({ core, onClose }: Props) {
         </Button>,
       ]}
       title={t('pages.core.configTitle', { core: core || '' })}
-      width={960}
+      width={isMobile ? '100vw' : 960}
+      style={isMobile ? { top: 0, paddingBottom: 0, maxWidth: '100vw' } : undefined}
     >
       <Spin spinning={query.isFetching} aria-live="off">
         {targets.length === 0 && !query.isFetching ? (
@@ -99,7 +102,7 @@ export default function CoreConfigModal({ core, onClose }: Props) {
                 spellCheck={false}
                 style={{
                   width: '100%',
-                  minHeight: 360,
+                  minHeight: isMobile ? 240 : 360,
                   fontFamily: 'monospace',
                   fontSize: 12,
                   whiteSpace: 'pre',

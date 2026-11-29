@@ -66,7 +66,94 @@ func validateMtprotoSettings(m map[string]any) error {
 	if err := checkExternalProxy(m); err != nil {
 		return err
 	}
+	// The sponsored-channel tags: the inbound-level default and every account's own
+	// override. telemt refuses any value that is not exactly 32 hex chars, so one
+	// saved here would render a config the daemon rejects.
+	if err := checkAdtag(m); err != nil {
+		return err
+	}
+	if err := checkClientAdtags(m); err != nil {
+		return err
+	}
 	return checkMtprotoModes(m)
+}
+
+// checkAdtag validates the INBOUND-level sponsored-channel tag: when the switch is
+// on, the tag must be exactly 32 hex characters (case-insensitive on input; the
+// service's parseSettings stores it lowercase-normalized).
+//
+// A DISABLED switch never reaches telemt ([general].ad_tag is rendered only when
+// the switch is on), so a stale or malformed string stored behind a disabled switch
+// is left alone rather than turned into a save the panel's own toggle-off flow
+// cannot perform.
+func checkAdtag(m map[string]any) error {
+	enabled, _, err := optBool(m, "adtagEnable")
+	if err != nil {
+		return err
+	}
+	tag, present, err := optString(m, "adtag")
+	if err != nil {
+		return err
+	}
+	if !enabled {
+		return nil
+	}
+	if !present || strings.TrimSpace(tag) == "" {
+		return common.NewError(`"adtag" must be set when "adtagEnable" is on`)
+	}
+	return checkAdtagHex(tag)
+}
+
+// checkAdtagHex is the shape telemt demands of every ad tag ([general].ad_tag and
+// every [access.user_ad_tags] entry alike): exactly 32 hex characters. Comparison
+// is on the lowercase form, so an uppercase tag from a copy-paste is accepted and
+// normalized downstream rather than rejected for its case.
+func checkAdtagHex(tag string) error {
+	t := strings.ToLower(strings.TrimSpace(tag))
+	if len(t) != 32 {
+		return common.NewErrorf(`"adtag" must be exactly 32 hex characters from @MTProxybot (got %d characters)`, len(t))
+	}
+	for _, r := range t {
+		if !(r >= '0' && r <= '9') && !(r >= 'a' && r <= 'f') {
+			return common.NewError(`"adtag" must be exactly 32 hex characters from @MTProxybot`)
+		}
+	}
+	return nil
+}
+
+// checkClientAdtags validates every account's own tag override. The per-client
+// field predates the inbound-level switch and has always read enabled-plus-blank as
+// "untagged" (anyAdtag), so that combination stays legal here; only an
+// enabled-and-present tag that telemt would refuse is rejected.
+func checkClientAdtags(m map[string]any) error {
+	list, ok := m["clients"].([]any)
+	if !ok {
+		return nil
+	}
+	for i, item := range list {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		enabled, _, err := optBool(entry, "adtagEnable")
+		if err != nil {
+			return common.NewErrorf(`"clients" entry %d: %v`, i, err)
+		}
+		if !enabled {
+			continue
+		}
+		tag, _, err := optString(entry, "adtag")
+		if err != nil {
+			return common.NewErrorf(`"clients" entry %d: %v`, i, err)
+		}
+		if strings.TrimSpace(tag) == "" {
+			continue
+		}
+		if err := checkAdtagHex(tag); err != nil {
+			return common.NewErrorf(`"clients" entry %d: %v`, i, err)
+		}
+	}
+	return nil
 }
 
 // checkMtprotoModes refuses an inbound with every connection mode off.

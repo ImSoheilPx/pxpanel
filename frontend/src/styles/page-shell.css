@@ -8,7 +8,6 @@
 .api-docs-page,
 .resellers-page,
 .admins-page,
-.vpn-outbounds-page,
 .sponsors-page {
   --bg-page: #e6e8ec;
   --bg-card: #ffffff;
@@ -26,7 +25,6 @@
 .api-docs-page.is-dark,
 .resellers-page.is-dark,
 .admins-page.is-dark,
-.vpn-outbounds-page.is-dark,
 .sponsors-page.is-dark {
   --bg-page: #1a1b1f;
   --bg-card: #23252b;
@@ -42,7 +40,6 @@
 .api-docs-page.is-dark.is-ultra,
 .resellers-page.is-dark.is-ultra,
 .admins-page.is-dark.is-ultra,
-.vpn-outbounds-page.is-dark.is-ultra,
 .sponsors-page.is-dark.is-ultra {
   --bg-page: #000;
   --bg-card: #101013;
@@ -67,9 +64,7 @@
 .resellers-page .ant-layout,
 .resellers-page .ant-layout-content,
 .admins-page .ant-layout,
-.admins-page .ant-layout-content,
-.vpn-outbounds-page .ant-layout,
-.vpn-outbounds-page .ant-layout-content {
+.admins-page .ant-layout-content {
   background: transparent;
 }
 
@@ -82,8 +77,7 @@
 .groups-page .content-shell,
 .api-docs-page .content-shell,
 .resellers-page .content-shell,
-.admins-page .content-shell,
-.vpn-outbounds-page .content-shell {
+.admins-page .content-shell {
   background: transparent;
 }
 
@@ -95,8 +89,7 @@
 .nodes-page .content-area,
 .groups-page .content-area,
 .resellers-page .content-area,
-.admins-page .content-area,
-.vpn-outbounds-page .content-area {
+.admins-page .content-area {
   padding: 24px;
 }
 
@@ -106,8 +99,7 @@
   .nodes-page .content-area,
   .groups-page .content-area,
   .resellers-page .content-area,
-  .admins-page .content-area,
-  .vpn-outbounds-page .content-area {
+  .admins-page .content-area {
     padding: 8px;
   }
 }

@@ -2,7 +2,6 @@ import { lazy } from 'react';
 import type { ComponentType } from 'react';
 import {
   ApiOutlined,
-  CloudUploadOutlined,
   ClusterOutlined,
   DashboardOutlined,
   ExportOutlined,
@@ -27,7 +26,6 @@ const HostsPage = lazy(() => import('@/pages/hosts/HostsPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const XrayPage = lazy(() => import('@/pages/xray/XrayPage'));
 const ApiDocsPage = lazy(() => import('@/pages/api-docs/ApiDocsPage'));
-const VpnOutboundsPage = lazy(() => import('@/pages/vpn-outbounds/VpnOutboundsPage'));
 const ResellersPage = lazy(() => import('@/pages/resellers/ResellersPage'));
 const AdminsPage = lazy(() => import('@/pages/admins/AdminsPage'));
 const CoreSettingsPage = lazy(() => import('@/pages/core/CoreSettingsPage'));
@@ -48,12 +46,6 @@ export const PANEL_ROUTES: PanelRoute[] = [
   { path: '/groups', titleKey: 'menu.groups', icon: TagsOutlined, component: GroupsPage },
   { path: '/nodes', titleKey: 'menu.nodes', icon: ClusterOutlined, component: NodesPage },
   { path: '/hosts', titleKey: 'menu.hosts', icon: GlobalOutlined, component: HostsPage },
-  {
-    path: '/vpn-outbounds',
-    titleKey: 'menu.vpnOutbounds',
-    icon: CloudUploadOutlined,
-    component: VpnOutboundsPage,
-  },
   { path: '/resellers', titleKey: 'menu.resellers', icon: ShopOutlined, component: ResellersPage },
   { path: '/admins', titleKey: 'menu.admins', icon: UserOutlined, component: AdminsPage },
   { path: '/core', titleKey: 'menu.core', icon: HddOutlined, component: CoreSettingsPage },

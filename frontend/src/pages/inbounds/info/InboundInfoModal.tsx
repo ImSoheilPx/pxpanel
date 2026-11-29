@@ -8,6 +8,7 @@ import { activateOnKey } from '@/utils/a11y';
 import { Protocols } from '@/schemas/primitives';
 import { InfinityIcon } from '@/components/ui';
 import { useDatepicker } from '@/hooks/useDatepicker';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   genAllLinks,
   genAmneziaWGPeerConfigs,
@@ -53,6 +54,7 @@ export default function InboundInfoModal({
 }: InboundInfoModalProps) {
   const { t } = useTranslation();
   const { datepicker } = useDatepicker();
+  const { isMobile } = useMediaQuery();
 
   const [inbound, setInbound] = useState<InboundInfo | null>(null);
   const [clientSettings, setClientSettings] = useState<ClientSetting | null>(null);
@@ -335,7 +337,8 @@ export default function InboundInfoModal({
         onCancel={onClose}
         title={t('pages.inbounds.inboundInfo')}
         footer={null}
-        width={640}
+        width={isMobile ? '100vw' : 640}
+        style={isMobile ? { top: 0, paddingBottom: 0 } : undefined}
       />
     );
   }
@@ -1353,7 +1356,14 @@ export default function InboundInfoModal({
       onCancel={onClose}
       title={t('pages.inbounds.inboundInfo')}
       footer={null}
-      width={640}
+      className="inbound-info-modal"
+      width={isMobile ? '100vw' : 640}
+      style={isMobile ? { top: 0, paddingBottom: 0 } : undefined}
+      styles={
+        isMobile
+          ? { body: { maxHeight: 'calc(100vh - 60px)', overflowY: 'auto', overflowX: 'hidden' } }
+          : undefined
+      }
       destroyOnHidden
     >
       <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />

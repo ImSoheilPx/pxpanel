@@ -8,6 +8,7 @@ import {
   genAllLinks,
   genHysteriaLink,
   genInboundLinks,
+  genMtprotoWebLink,
   genShadowsocksLink,
   genTrojanLink,
   genTuicLink,
@@ -1627,5 +1628,58 @@ describe('copied XHTTP links from stored inbounds', () => {
     const extra = JSON.parse(params.get('extra')!);
     if (xmux && Object.keys(xmux).length) expect(extra.xmux).toEqual(xmux);
     else expect(extra).not.toHaveProperty('xmux');
+  });
+});
+
+describe('genMtprotoWebLink', () => {
+  const settings = {
+    host: 'tg.pxalerts.cv',
+    port: 443,
+    secret: 'ddd09c165d97c43be5a98d6a62230951ce',
+  };
+
+  it('emits the t.me/webproxy page link with server+secret and no port', () => {
+    const link = genMtprotoWebLink({
+      protocol: 'mtproto-web',
+      port: 443,
+      settings,
+      address: '1.2.3.4',
+    });
+    expect(link).toBe('https://t.me/webproxy?server=tg.pxalerts.cv&secret=ddd09c165d97c43be5a98d6a62230951ce');
+  });
+
+  it('falls back to the resolved share address when settings.host is empty', () => {
+    const link = genMtprotoWebLink({
+      protocol: 'mtproto-web',
+      port: 443,
+      settings: { ...settings, host: '' },
+      address: 'fallback.example.com',
+    });
+    expect(link).toContain('server=fallback.example.com');
+  });
+
+  it('returns empty without a host or a secret', () => {
+    expect(
+      genMtprotoWebLink({ protocol: 'mtproto-web', port: 443, settings: { ...settings, secret: '' }, address: 'h' }),
+    ).toBe('');
+    expect(
+      genMtprotoWebLink({ protocol: 'mtproto-web', port: 443, settings: { ...settings, host: '' }, address: '' }),
+    ).toBe('');
+  });
+
+  it('is wired into the genInboundLinks orchestrator', () => {
+    const links = genInboundLinks({
+      inbound: {
+        protocol: 'mtproto-web',
+        port: 443,
+        listen: '127.0.0.1',
+        settings,
+        tag: 'web-in',
+      } as never,
+      fallbackHostname: 'fallback.example.com',
+    });
+    expect(links).toContain(
+      'https://t.me/webproxy?server=tg.pxalerts.cv&secret=ddd09c165d97c43be5a98d6a62230951ce',
+    );
   });
 });
