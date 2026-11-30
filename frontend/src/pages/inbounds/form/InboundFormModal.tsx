@@ -26,7 +26,10 @@ import {
   formValuesToWirePayload,
   withoutClients,
 } from '@/lib/xray/inbound-form-adapter';
-import { createDefaultInboundSettings, createDefaultVpnProtocolSettings } from '@/lib/xray/inbound-defaults';
+import {
+  createDefaultInboundSettings,
+  createDefaultVpnProtocolSettings,
+} from '@/lib/xray/inbound-defaults';
 import { generateAwgObfuscation } from '@/lib/xray/amneziawg-obfuscation';
 import { composeInboundTag, isAutoInboundTag, type InboundTagInput } from '@/lib/xray/inbound-tag';
 import {

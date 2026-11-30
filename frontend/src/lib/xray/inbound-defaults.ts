@@ -441,9 +441,7 @@ export function createDefaultMtprotoWebInboundSettings(): Record<string, unknown
  * plain mtproto is NOT in this family (it is served by the v3 mtg sidecar and
  * seeded by createDefaultMtprotoInboundSettings above).
  */
-export function createDefaultVpnProtocolSettings(
-  protocol: string,
-): Record<string, unknown> | null {
+export function createDefaultVpnProtocolSettings(protocol: string): Record<string, unknown> | null {
   switch (protocol) {
     case 'ssh':
       return createDefaultSshInboundSettings();
