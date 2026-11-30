@@ -41,8 +41,10 @@ func TestSshExtraSettingsRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(out, &again); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"keepaliveInterval", "keepaliveCountMax", "maxSessions",
-		"idleTimeout", "loginGraceTime", "banner", "bannerEnable"} {
+	for _, key := range []string{
+		"keepaliveInterval", "keepaliveCountMax", "maxSessions",
+		"idleTimeout", "loginGraceTime", "banner", "bannerEnable",
+	} {
 		if _, ok := again[key]; !ok {
 			t.Errorf("marshalled settings lost %q: %s", key, out)
 		}
