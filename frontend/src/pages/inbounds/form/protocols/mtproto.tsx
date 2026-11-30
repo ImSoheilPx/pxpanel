@@ -11,9 +11,7 @@ export default function MtprotoFields() {
   const routeThroughXray = useWatch({ control, name: 'settings.routeThroughXray' }) as
     | boolean
     | undefined;
-  const adtagEnable = useWatch({ control, name: 'settings.adtagEnable' }) as
-    | boolean
-    | undefined;
+  const adtagEnable = useWatch({ control, name: 'settings.adtagEnable' }) as boolean | undefined;
   const { data: outboundTags } = useOutboundTags({ excludeBlackhole: true });
   return (
     <>
@@ -38,11 +36,7 @@ export default function MtprotoFields() {
           label={t('pages.vpnProtocols.fields.adtag')}
           tooltip={t('pages.vpnProtocols.fields.adtagHint')}
         >
-          <Input
-            allowClear
-            placeholder="0123456789abcdef0123456789abcdef"
-            maxLength={32}
-          />
+          <Input allowClear placeholder="0123456789abcdef0123456789abcdef" maxLength={32} />
         </FormField>
       )}
       <FormField
