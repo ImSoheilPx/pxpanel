@@ -114,7 +114,7 @@ func checkAdtagHex(tag string) error {
 		return common.NewErrorf(`"adtag" must be exactly 32 hex characters from @MTProxybot (got %d characters)`, len(t))
 	}
 	for _, r := range t {
-		if !(r >= '0' && r <= '9') && !(r >= 'a' && r <= 'f') {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
 			return common.NewError(`"adtag" must be exactly 32 hex characters from @MTProxybot`)
 		}
 	}

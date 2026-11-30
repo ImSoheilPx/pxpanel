@@ -817,10 +817,7 @@ func TestWebSocketCarrierSmoke(t *testing.T) {
 		}
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	for {
-		if mgr.getSession(token) == nil {
-			break
-		}
+	for mgr.getSession(token) != nil {
 		if time.Now().After(deadline) {
 			t.Fatal("the ws loss did not close the session")
 		}

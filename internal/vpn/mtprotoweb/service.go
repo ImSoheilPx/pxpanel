@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/vpn"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/defaults"
 	vpnlog "github.com/ImSoheilPx/pxpanel/internal/vpn/log"
+	"github.com/ImSoheilPx/pxpanel/internal/web/network"
 
 	"gorm.io/gorm"
 )
@@ -309,7 +311,7 @@ func listenRelay(prof *profile) (*listener, error) {
 		cert, terr := tls.LoadX509KeyPair(settings.CertFile, settings.KeyFile)
 		if terr != nil {
 			_ = ln.Close()
-			return nil, fmt.Errorf("mtproto-web TLS pair: %v", terr)
+			return nil, fmt.Errorf("mtproto-web TLS pair: %w", terr)
 		}
 		ln = tls.NewListener(ln, &tls.Config{
 			Certificates: []tls.Certificate{cert},
@@ -327,11 +329,12 @@ func listenRelay(prof *profile) (*listener, error) {
 	return listener, nil
 }
 
-// serve runs one listener's HTTP loop until it closes.
+// serve runs one listener's HTTP loop until it closes, through the panel's
+// network wrapper (unexpected failures get logged centrally; a normal
+// Shutdown stays silent). The listener's own closing flag is already folded
+// into the server lifecycle, so nothing extra is checked here.
 func serve(l *listener) {
-	if err := l.srv.Serve(l.ln); err != nil && !l.closing.Load() {
-		vpnlog.Warning("MTProto-Web: listener for inbound", l.inboundId, "stopped:", err)
-	}
+	network.ServeHTTP(l.srv, l.ln, "MTProto-Web listener for inbound "+strconv.Itoa(l.inboundId))
 }
 
 // profileTLSPaths re-reads the stored settings for the certificate paths (the

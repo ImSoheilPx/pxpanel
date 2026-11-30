@@ -61,7 +61,7 @@ func SecretBytesFromHex(secretHex string) ([]byte, error) {
 	}
 	secret, err := hex.DecodeString(trimmed)
 	if err != nil {
-		return nil, fmt.Errorf("mtproto-web secret must be hex: %v", err)
+		return nil, fmt.Errorf("mtproto-web secret must be hex: %w", err)
 	}
 	return secret, nil
 }
@@ -92,7 +92,7 @@ func newToken() string {
 	if _, err := rand.Read(buf); err != nil {
 		// crypto/rand failing is unrecoverable everywhere else in this panel
 		// too; the panel's other generators panic in the same situation.
-		panic(fmt.Errorf("mtprotoweb: crypto/rand read failed: %v", err))
+		panic(fmt.Errorf("mtprotoweb: crypto/rand read failed: %w", err))
 	}
 	return tokenEncoding.EncodeToString(buf)
 }

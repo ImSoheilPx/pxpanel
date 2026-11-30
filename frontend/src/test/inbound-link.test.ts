@@ -1645,7 +1645,9 @@ describe('genMtprotoWebLink', () => {
       settings,
       address: '1.2.3.4',
     });
-    expect(link).toBe('https://t.me/webproxy?server=tg.pxalerts.cv&secret=ddd09c165d97c43be5a98d6a62230951ce');
+    expect(link).toBe(
+      'https://t.me/webproxy?server=tg.pxalerts.cv&secret=ddd09c165d97c43be5a98d6a62230951ce',
+    );
   });
 
   it('falls back to the resolved share address when settings.host is empty', () => {
@@ -1660,10 +1662,20 @@ describe('genMtprotoWebLink', () => {
 
   it('returns empty without a host or a secret', () => {
     expect(
-      genMtprotoWebLink({ protocol: 'mtproto-web', port: 443, settings: { ...settings, secret: '' }, address: 'h' }),
+      genMtprotoWebLink({
+        protocol: 'mtproto-web',
+        port: 443,
+        settings: { ...settings, secret: '' },
+        address: 'h',
+      }),
     ).toBe('');
     expect(
-      genMtprotoWebLink({ protocol: 'mtproto-web', port: 443, settings: { ...settings, host: '' }, address: '' }),
+      genMtprotoWebLink({
+        protocol: 'mtproto-web',
+        port: 443,
+        settings: { ...settings, host: '' },
+        address: '',
+      }),
     ).toBe('');
   });
 

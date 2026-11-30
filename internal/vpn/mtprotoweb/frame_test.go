@@ -3,6 +3,7 @@ package mtprotoweb
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"testing"
 )
 
@@ -82,12 +83,12 @@ func TestAppendFrameMatchesEncode(t *testing.T) {
 // for the codec's own 1 MiB ceiling.
 func TestParseAllOversizePayload(t *testing.T) {
 	oversize := Encode(Data, 1, make([]byte, MaxPayload+1))
-	if _, err := ParseAll(oversize, MaxPayload); err != ErrPayload {
+	if _, err := ParseAll(oversize, MaxPayload); !errors.Is(err, ErrPayload) {
 		t.Fatalf("err = %v, want ErrPayload", err)
 	}
 	// A caller cap below the codec maximum is enforced as-is.
 	small := Encode(Data, 1, make([]byte, 16))
-	if _, err := ParseAll(small, 8); err != ErrPayload {
+	if _, err := ParseAll(small, 8); !errors.Is(err, ErrPayload) {
 		t.Fatalf("err = %v, want ErrPayload under a tighter cap", err)
 	}
 	// The same frame passes under its own cap.
@@ -111,7 +112,7 @@ func TestParseAllIncomplete(t *testing.T) {
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
-			if _, err := ParseAll(input, MaxPayload); err != ErrIncomplete {
+			if _, err := ParseAll(input, MaxPayload); !errors.Is(err, ErrIncomplete) {
 				t.Fatalf("err = %v, want ErrIncomplete", err)
 			}
 		})

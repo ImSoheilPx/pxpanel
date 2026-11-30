@@ -3718,7 +3718,9 @@ export const SCHEMAS: Record<string, unknown> = {
           "wg-c",
           "awg",
           "gre",
-          "ssh"
+          "ssh",
+          "mtproto-c",
+          "mtproto-web"
         ],
         "example": "vless",
         "type": "string"
