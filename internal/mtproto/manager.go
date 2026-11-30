@@ -192,7 +192,11 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 		RouteXrayPort             int    `json:"routeXrayPort"`
 		PublicIPv4                string `json:"publicIpv4"`
 		PublicIPv6                string `json:"publicIpv6"`
-		Clients                   []struct {
+		// Inbound-level sponsored channel: the default ad tag every client
+		// secret without one of its own inherits. Per-client tags win.
+		AdtagEnable bool   `json:"adtagEnable"`
+		Adtag       string `json:"adtag"`
+		Clients     []struct {
 			Email      string `json:"email"`
 			Secret     string `json:"secret"`
 			AdTag      string `json:"adTag"`
@@ -204,12 +208,23 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 	if err := json.Unmarshal([]byte(settings), &parsed); err != nil {
 		return Instance{}, false
 	}
+	// The inbound-level tag is a default, not an override: a client that
+	// carries its own tag keeps it even when the inbound switch is on, and a
+	// disabled switch never mints tags by itself.
+	defaultTag := ""
+	if parsed.AdtagEnable {
+		defaultTag = usableAdTag(parsed.Adtag)
+	}
 	secrets := make([]SecretEntry, 0, len(parsed.Clients))
 	for _, c := range parsed.Clients {
 		if !c.Enable || c.Email == "" || !model.ValidMtprotoSecret(c.Secret) {
 			continue
 		}
-		entry := SecretEntry{Name: c.Email, Secret: c.Secret, AdTag: usableAdTag(c.AdTag)}
+		tag := usableAdTag(c.AdTag)
+		if tag == "" {
+			tag = defaultTag
+		}
+		entry := SecretEntry{Name: c.Email, Secret: c.Secret, AdTag: tag}
 		if c.TotalGB > 0 {
 			entry.QuotaBytes = min(c.TotalGB, maxQuotaBytes)
 		}

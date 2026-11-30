@@ -46,6 +46,15 @@ export type MtprotoClient = z.infer<typeof MtprotoClientSchema>;
 export const MtprotoInboundSettingsSchema = z.object({
   fakeTlsDomain: z.string().default('www.cloudflare.com'),
   clients: z.array(MtprotoClientSchema).default([]),
+  // Inbound-level sponsored channel: the default ad tag credited to every
+  // client secret of this inbound that carries none of its own. The mtg
+  // sidecar validates the shape (32 hex) and drops malformed values.
+  adtagEnable: z.boolean().optional(),
+  adtag: z
+    .string()
+    .regex(/^[0-9a-fA-F]{32}$/, 'pages.inbounds.form.mtgAdTagInvalid')
+    .or(z.literal(''))
+    .optional(),
   proxyProtocolListener: z.boolean().optional(),
   preferIp: z.enum(['prefer-ipv6', 'prefer-ipv4', 'only-ipv6', 'only-ipv4']).optional(),
   debug: z.boolean().optional(),

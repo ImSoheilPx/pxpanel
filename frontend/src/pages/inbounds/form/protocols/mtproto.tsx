@@ -7,13 +7,44 @@ import { useOutboundTags } from '@/api/queries/useOutboundTags';
 
 export default function MtprotoFields() {
   const { t } = useTranslation();
-  const { control } = useFormContext();
+  const { control, setValue } = useFormContext();
   const routeThroughXray = useWatch({ control, name: 'settings.routeThroughXray' }) as
+    | boolean
+    | undefined;
+  const adtagEnable = useWatch({ control, name: 'settings.adtagEnable' }) as
     | boolean
     | undefined;
   const { data: outboundTags } = useOutboundTags({ excludeBlackhole: true });
   return (
     <>
+      <FormField
+        name={['settings', 'adtagEnable']}
+        label={t('pages.vpnProtocols.fields.adtagEnable')}
+        tooltip={t('pages.vpnProtocols.fields.adtagEnableHint')}
+        valueProp="checked"
+        onAfterChange={(value) => {
+          // Same contract as the mtproto-c section ("empty when disabled"):
+          // switching the section off drops the tag, so the stored blob never
+          // keeps a tag the switch says is off.
+          if (value) return;
+          setValue('settings.adtag', '', { shouldDirty: true });
+        }}
+      >
+        <Switch />
+      </FormField>
+      {adtagEnable && (
+        <FormField
+          name={['settings', 'adtag']}
+          label={t('pages.vpnProtocols.fields.adtag')}
+          tooltip={t('pages.vpnProtocols.fields.adtagHint')}
+        >
+          <Input
+            allowClear
+            placeholder="0123456789abcdef0123456789abcdef"
+            maxLength={32}
+          />
+        </FormField>
+      )}
       <FormField
         name={['settings', 'fakeTlsDomain']}
         label={t('pages.inbounds.form.fakeTlsDomain')}

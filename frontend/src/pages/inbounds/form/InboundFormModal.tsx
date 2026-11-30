@@ -26,7 +26,7 @@ import {
   formValuesToWirePayload,
   withoutClients,
 } from '@/lib/xray/inbound-form-adapter';
-import { createDefaultInboundSettings } from '@/lib/xray/inbound-defaults';
+import { createDefaultInboundSettings, createDefaultVpnProtocolSettings } from '@/lib/xray/inbound-defaults';
 import { generateAwgObfuscation } from '@/lib/xray/amneziawg-obfuscation';
 import { composeInboundTag, isAutoInboundTag, type InboundTagInput } from '@/lib/xray/inbound-tag';
 import {
@@ -580,7 +580,10 @@ export default function InboundFormModal({
       // Vpn protocols carry no xray stream: their config lives entirely in the
       // loose settings JSON rendered by VpnProtocolFields.
       if (isVpnProtocol(next)) {
-        setV('settings', {});
+        // Seed the sidecar protocols' effective defaults (mirrors the BE's
+        // absent-key fallbacks) so a fresh form shows real values, like the
+        // xray protocols' seeded forms.
+        setV('settings', createDefaultVpnProtocolSettings(next) ?? {});
         setV('streamSettings', undefined);
         setV('nodeId', null);
         setV('disableFlow', false);

@@ -250,6 +250,8 @@ export function createDefaultMtprotoInboundSettings(): MtprotoInboundSettings {
   return {
     fakeTlsDomain: 'www.cloudflare.com',
     clients: [],
+    adtagEnable: false,
+    adtag: '',
   };
 }
 
@@ -371,6 +373,89 @@ export function createDefaultTuicInboundSettings(): TuicInboundSettings {
 // returns a plain Zod-parsable object instead of a class instance.
 // Callers swapping off the class hierarchy use this in place of
 // `getSettings(p)` + `.toJson()`.
+// ---------------------------------------------------------------------------
+// VPN-protocol (sidecar) inbound defaults.
+//
+// The BE settings parsers treat absent keys as "fall back to the same values
+// the form seeds", so the form is the single place these defaults live: every
+// new inbound starts with the engine's effective defaults already visible and
+// editable, exactly like the xray protocols' seeded forms.
+// ---------------------------------------------------------------------------
+
+/** 32 random hex characters — the plain MTProxy secret shape. */
+export function generateMtprotoWebSecret(): string {
+  return RandomUtil.randomSeq(32, { type: 'hex' });
+}
+
+export function createDefaultSshInboundSettings(): Record<string, unknown> {
+  return {
+    externalProxy: false,
+    userLimit: 0,
+    // 0 = server default / disabled for every knob below except loginGraceTime,
+    // which pins OpenSSH's own 30s default as an explicit value.
+    keepaliveInterval: 0,
+    keepaliveCountMax: 0,
+    maxSessions: 0,
+    idleTimeout: 0,
+    loginGraceTime: 30,
+    bannerEnable: false,
+    banner: '',
+  };
+}
+
+export function createDefaultMtprotoCInboundSettings(): Record<string, unknown> {
+  return {
+    // FakeTLS ("ee" prefix) is the modern default for freshly minted secrets;
+    // classic/secure stay off unless the operator opts in.
+    modeClassic: false,
+    modeSecure: false,
+    modeTls: true,
+    tlsDomain: 'www.cloudflare.com',
+    adtagEnable: false,
+    adtag: '',
+    userLimit: 0,
+  };
+}
+
+export function createDefaultMtprotoWebInboundSettings(): Record<string, unknown> {
+  return {
+    // 0 mirrors the inbound's listen port in the share link; the host falls
+    // back to the panel's share address when empty.
+    port: 0,
+    host: '',
+    secretMode: 'plain',
+    secret: generateMtprotoWebSecret(),
+    carrierMode: 'https',
+    tlsEnable: false,
+    certFile: '',
+    keyFile: '',
+    backendPort: 0,
+    maxSessions: 4096,
+    maskTitle: 'Maintenance',
+  };
+}
+
+/**
+ * Fresh settings for the vpn-protocol (sidecar) family — the counterpart of
+ * createDefaultInboundSettings for protocols that carry no xray stream. The
+ * plain mtproto is NOT in this family (it is served by the v3 mtg sidecar and
+ * seeded by createDefaultMtprotoInboundSettings above).
+ */
+export function createDefaultVpnProtocolSettings(
+  protocol: string,
+): Record<string, unknown> | null {
+  switch (protocol) {
+    case 'ssh':
+      return createDefaultSshInboundSettings();
+    case 'mtproto-c':
+      return createDefaultMtprotoCInboundSettings();
+    case 'mtproto-web':
+      return createDefaultMtprotoWebInboundSettings();
+    default:
+      return null;
+  }
+}
+
 export type AnyInboundSettings =
   | VlessInboundSettings
   | VmessInboundSettings

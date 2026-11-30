@@ -88,6 +88,70 @@ func TestInstanceFromInbound(t *testing.T) {
 
 // mtg refuses its whole config over one secret, quota or expiry it cannot
 // parse, which would take every client of the inbound down with the one holding it.
+// The inbound-level sponsored tag is a DEFAULT: enabled + valid, it lands on
+// every client without a tag of its own; a client tag always wins; a disabled
+// switch never mints tags; a malformed inbound tag is dropped wholesale.
+func TestInstanceFromInboundInboundLevelSponsoredDefault(t *testing.T) {
+	secret := "ee0123456789abcdef0123456789abcdef6578616d706c652e636f6d"
+	tagged := "fedcba9876543210fedcba9876543210"
+	build := func(head string) *model.Inbound {
+		return &model.Inbound{
+			Id: 7, Protocol: model.MTProto, Port: 8443,
+			Settings: head +
+				`"clients":[` +
+				`{"email":"alice","secret":"` + secret + `","enable":true},` +
+				`{"email":"bob","secret":"` + secret + `","adTag":"` + tagged + `","enable":true}]}`,
+		}
+	}
+
+	ib := build(`{"adtagEnable":true,"adtag":"0123456789abcdef0123456789abcdef",`)
+	inst, ok := InstanceFromInbound(ib)
+	if !ok {
+		t.Fatal("expected a usable instance")
+	}
+	if len(inst.Secrets) != 2 {
+		t.Fatalf("expected both clients served, got %d", len(inst.Secrets))
+	}
+	if inst.Secrets[0].Name != "alice" || inst.Secrets[0].AdTag != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("the inbound default tag must reach the client without one, got %s/%q", inst.Secrets[0].Name, inst.Secrets[0].AdTag)
+	}
+	if inst.Secrets[1].AdTag != tagged {
+		t.Fatalf("the client tag must win over the inbound default, got %q", inst.Secrets[1].AdTag)
+	}
+
+	// Disabled switch: no default tag is minted, the client tag survives.
+	ib = build(`{"adtagEnable":false,"adtag":"0123456789abcdef0123456789abcdef",`)
+	inst, ok = InstanceFromInbound(ib)
+	if !ok {
+		t.Fatal("expected a usable instance")
+	}
+	if inst.Secrets[0].AdTag != "" {
+		t.Fatalf("a disabled switch must not mint tags, got %q", inst.Secrets[0].AdTag)
+	}
+	if inst.Secrets[1].AdTag != tagged {
+		t.Fatalf("the client tag must survive a disabled switch, got %q", inst.Secrets[1].AdTag)
+	}
+
+	// Malformed inbound tag behind an enabled switch is dropped wholesale.
+	ib = build(`{"adtagEnable":true,"adtag":"nothex",`)
+	inst, ok = InstanceFromInbound(ib)
+	if !ok {
+		t.Fatal("expected a usable instance")
+	}
+	if inst.Secrets[0].AdTag != "" {
+		t.Fatalf("a malformed inbound tag must be dropped, got %q", inst.Secrets[0].AdTag)
+	}
+
+	// An UPPERCASE inbound tag is accepted verbatim (hex is case-insensitive;
+	// normalizing to lowercase is the save path's job, not the reader's —
+	// same contract as client tags).
+	ib = build(`{"adtagEnable":true,"adtag":"0123456789ABCDEF0123456789abcdef",`)
+	inst, _ = InstanceFromInbound(ib)
+	if inst.Secrets[0].AdTag != "0123456789ABCDEF0123456789abcdef" {
+		t.Fatalf("an uppercase inbound tag must be preserved, got %q", inst.Secrets[0].AdTag)
+	}
+}
+
 func TestInstanceFromInboundLeavesOutWhatMtgCannotParse(t *testing.T) {
 	const good = "ee0123456789abcdef0123456789abcdef6578616d706c652e636f6d"
 	inst, ok := InstanceFromInbound(&model.Inbound{Id: 1, Protocol: model.MTProto, Port: 443, Settings: `{"clients":[` +

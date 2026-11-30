@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.23
+
+- Tooltips now always follow the panel's display language: fixed the v1.0.22 locale regression where English panels rendered Persian hints (and Persian panels English labels) for the new-protocol fields, and rebuilt every affected hint with purpose, example values and suggested settings (the same depth as the xray Address tooltip), across all 14 locales.
+- New inbound forms pre-fill the sidecar protocols' effective defaults: SSH (keepalive, session caps, login grace, banner), MTProto-C (FakeTLS on, camouflage domain, sponsored section) and MTProto-WEB (https carrier, 4096 sessions, "Maintenance" mask title, freshly generated plain secret) — every knob starts at the value the engine actually uses.
+- MTProto (v3 mtg plane): sponsored channels arrive here too. A new inbound-level "Sponsored channel" section (the @MTProxybot ad tag) acts as the default tag for every client of the inbound without one; per-client tags keep priority, a disabled switch never mints tags, and malformed tags are dropped before they can make mtg reject the secrets file.
+- Version bumped to 1.0.23.
+
 ## 1.0.22
 
 - New protocol: MTProto WEB — Telegram's WEB proxy type (Telegram Desktop 7.1+ / current mobile apps): MTProto carried inside an ordinary HTTPS site via the WebView bridge and the panel's in-binary relay (shared-frame multiplexing over HTTPS or WebSocket carriers, per the tproxy-v1 wire contract), dialing the panel's own MTProto listener as backend.
