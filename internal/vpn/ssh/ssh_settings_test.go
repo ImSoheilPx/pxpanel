@@ -153,8 +153,11 @@ func TestSshTryAdmitChannelCapsConcurrentChannels(t *testing.T) {
 
 	// Capped at 2: the third open is refused, and releasing frees the slot.
 	capped := &sshSession{email: "a@t", inboundId: 1, done: make(chan struct{})}
-	if !capped.tryAdmitChannel(2) || !capped.tryAdmitChannel(2) {
-		t.Fatal("the first two channels were refused under a cap of 2")
+	if !capped.tryAdmitChannel(2) {
+		t.Fatal("the first channel was refused under a cap of 2")
+	}
+	if !capped.tryAdmitChannel(2) {
+		t.Fatal("the second channel was refused under a cap of 2")
 	}
 	if capped.tryAdmitChannel(2) {
 		t.Fatal("the (max+1)th channel was admitted")

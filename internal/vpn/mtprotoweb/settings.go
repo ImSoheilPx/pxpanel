@@ -85,7 +85,7 @@ func ParseSettings(inbound *model.Inbound) (*Settings, error) {
 		return settings, nil
 	}
 	if err := json.Unmarshal([]byte(trimmed), settings); err != nil {
-		return nil, fmt.Errorf("mtproto-web settings: %v", err)
+		return nil, fmt.Errorf("mtproto-web settings: %w", err)
 	}
 	return settings, nil
 }

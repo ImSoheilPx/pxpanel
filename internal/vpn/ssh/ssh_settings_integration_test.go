@@ -79,8 +79,7 @@ func directTCPIPPayload(host string, port int) []byte {
 // expects the (max+1)th open to be refused with administratively-prohibited.
 func TestSshServerMaxSessionsRejected(t *testing.T) {
 	echoPort := startTCPEcho(t)
-	ib := sshSettingsInbound(t, fmt.Sprintf(
-		`{"maxSessions":2,"clients":[{"id":"max","password":"pw","email":"max@t","enable":true}]}`))
+	ib := sshSettingsInbound(t, `{"maxSessions":2,"clients":[{"id":"max","password":"pw","email":"max@t","enable":true}]}`)
 	stopSocks := startMockSocksConnectOnPort(t, 12300+ib.Id, "max@t")
 	defer stopSocks()
 
@@ -135,8 +134,7 @@ func readChannelWithTimeout(t *testing.T, ch ssh.Channel, buf []byte, d time.Dur
 // TestSshServerIdleTimeoutCloses: an authenticated connection that forwards
 // nothing is dropped by the server within roughly the idle window.
 func TestSshServerIdleTimeoutCloses(t *testing.T) {
-	ib := sshSettingsInbound(t, fmt.Sprintf(
-		`{"idleTimeout":1,"clients":[{"id":"idle","password":"pw","email":"idle@t","enable":true}]}`))
+	ib := sshSettingsInbound(t, `{"idleTimeout":1,"clients":[{"id":"idle","password":"pw","email":"idle@t","enable":true}]}`)
 
 	client := sshDial(t, ib.Port, "idle", "pw")
 	defer client.Close()
@@ -164,8 +162,7 @@ func TestSshServerIdleTimeoutCloses(t *testing.T) {
 // channel that keeps exchanging bytes must NOT drop the connection.
 func TestSshServerIdleTimeoutSparesActiveConnections(t *testing.T) {
 	echoPort := startTCPEcho(t)
-	ib := sshSettingsInbound(t, fmt.Sprintf(
-		`{"idleTimeout":1,"clients":[{"id":"busy","password":"pw","email":"busy@t","enable":true}]}`))
+	ib := sshSettingsInbound(t, `{"idleTimeout":1,"clients":[{"id":"busy","password":"pw","email":"busy@t","enable":true}]}`)
 	stopSocks := startMockSocksConnectOnPort(t, 12300+ib.Id, "busy@t")
 	defer stopSocks()
 
@@ -193,8 +190,7 @@ func TestSshServerIdleTimeoutSparesActiveConnections(t *testing.T) {
 // TestSshServerLoginGraceTimeDropsStalledHandshake: a TCP connection that never
 // reaches the SSH version exchange is dropped after loginGraceTime, not held.
 func TestSshServerLoginGraceTimeDropsStalledHandshake(t *testing.T) {
-	ib := sshSettingsInbound(t, fmt.Sprintf(
-		`{"loginGraceTime":1,"clients":[{"id":"slow","password":"pw","email":"slow@t","enable":true}]}`))
+	ib := sshSettingsInbound(t, `{"loginGraceTime":1,"clients":[{"id":"slow","password":"pw","email":"slow@t","enable":true}]}`)
 
 	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", ib.Port))
 	if err != nil {
