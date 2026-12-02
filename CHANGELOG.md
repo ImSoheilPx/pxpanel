@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.25
+
+- Fixed the "dd/ee transports don't connect" report with a live-verified root cause: the mtproto-c share links carried the client's BARE secret, i.e. a classic-format link — accepted while Classic was enabled, refused as an unknown transport the moment Classic was turned off. The link builder now derives the secret from the client's transport modes: `ee`+FakeTLS domain when enabled (preferred), `dd` when secure is enabled, bare only for classic — one link per enabled mode, matching the core's own link output.
+- Sponsored section on the original MTProto (mtg plane) verified live: the inbound-level tag is stored per the mtg-multi secrets contract and the section renders the same middle-proxy warning as MTProto-C.
+- MTProto-WEB verified live: relay startup, the Maintenance mask page for unauthenticated visitors and the HMAC-gated bridge page (the capability derivation confirmed against the running relay).
+- New bilingual setup/testing guides for all three Telegram protocols (docs/telegram-proxy-guide.en.md and .fa.md), written from the verified live procedures — including the stale-classic-link pitfall, the @MTProxybot registration flow and the troubleshooting checklist.
+- Version bumped to 1.0.25.
+
 ## 1.0.24
 
 - Telegram proxy diagnostics, verified against the live deployment with a real MTProto client (telethon): the proxy pipeline itself is sound — a full MTProto key exchange through the tunnel succeeds in direct mode.
