@@ -2795,7 +2795,7 @@
         "tlsDomain": "FakeTLS alan adı",
         "tlsDomainHint": "FakeTLS ServerHello kamuflajında sunulan alan adı. İstemci hesap başına bunu geçersiz kılabilir.",
         "adtagEnable": "Sponsorlu kanal",
-        "adtagEnableHint": "Bu inbound'ı sponsorlu bir kanala bağlar: @MTProxybot'un verdiği 32 karakterlik hex reklam etiketini yapıştırın. Etiket proxy'yi Telegram middle-proxy moduna alır ve tüm inbound için Xray yönlendirmesini kapatır. Örnek etiket: 0123456789abcdef0123456789abcdef; çekirdek middle-proxy modunda çalışır.",
+        "adtagEnableHint": "Bu inbound'ı sponsorlu bir kanala bağlar: @MTProxybot'un verdiği 32 karakterlik hex reklam etiketini yapıştırın. Etiket proxy'yi Telegram middle-proxy moduna alır ve tüm inbound için Xray yönlendirmesini kapatır. Örnek etiket: 0123456789abcdef0123456789abcdef; çekirdek middle-proxy modunda çalışır. Etiket @MTProxybot tarafından bu sunucu için verilmiş olmalı — önce çalışan proxy’yi botla kaydedin, sonra etiketi girin.",
         "adtag": "Reklam etiketi",
         "adtagHint": "Tam olarak 32 hex karakter, örn. 0123456789abcdef0123456789abcdef. Anahtar kapatılınca otomatik boşalır. @MTProxybot botundan tam 32 hex karakter, örn. 0123456789abcdef0123456789abcdef.",
         "keepaliveInterval": "Keepalive aralığı",
@@ -2831,7 +2831,8 @@
         "backendPort": "Arka uç bağlantı noktası",
         "backendPortHint": "Relay'in her akış için bağlandığı mtproto sidecar'ın loopback bağlantı noktası. 0 = etkin en düşük ID’li mtproto inbound’ı otomatik seçilir; yalnızca sabitlemek için girin.",
         "maskTitle": "Maske başlığı",
-        "maskTitleHint": "Tarayıcıların indiği maske (karşılama) sayfasında görünen sayfa başlığı. Örn. “Bakım” — sayfa sıradan bir altyapı gibi görünmeli."
+        "maskTitleHint": "Tarayıcıların indiği maske (karşılama) sayfasında görünen sayfa başlığı. Örn. “Bakım” — sayfa sıradan bir altyapı gibi görünmeli.",
+        "adtagWarning": "Etiket, BU SUNUCU için kayıtlı @MTProxybot’tan alınmalıdır — bot, etiketi vermeden önce çalışan proxy’ye bağlanıp doğrular. Etkinleştirmek çekirdeği middle-proxy moduna geçirir: istemciler Telegram’ın ara proxy’lerinden geçer; kayıtsız veya uyuşmayan bir etiket proxy’yi herkes için kullanılamaz hale getirir. Etkinleştirdikten hemen sonra gerçek bir istemciyle test edin."
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -2962,7 +2963,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",

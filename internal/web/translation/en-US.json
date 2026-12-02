@@ -258,7 +258,7 @@
         "tlsDomain": "FakeTLS domain",
         "tlsDomainHint": "Domain presented in the FakeTLS ServerHello camouflage. Clients may override it per account.",
         "adtagEnable": "Sponsored channel",
-        "adtagEnableHint": "Credit this inbound’s traffic to a sponsored Telegram channel. Paste the 32-character hex tag @MTProxybot gives you in the field below; the core then runs in middle-proxy mode, so keep this inbound out of custom Xray routing rules. Used by every client that has no tag of its own.",
+        "adtagEnableHint": "Credit this inbound’s traffic to a sponsored Telegram channel. Paste the 32-character hex tag @MTProxybot gives you in the field below; the core then runs in middle-proxy mode, so keep this inbound out of custom Xray routing rules. Used by every client that has no tag of its own. The tag must be issued by @MTProxybot for THIS server — register the running proxy with the bot first, then paste the tag.",
         "adtag": "Ad tag",
         "adtagHint": "The ad tag from the @MTProxybot bot — exactly 32 hex characters, e.g. 0123456789abcdef0123456789abcdef. Telegram credits the traffic to the channel tied to this tag; letter case does not matter.",
         "keepaliveInterval": "Keepalive interval",
@@ -294,7 +294,8 @@
         "backendPort": "Backend port",
         "backendPortHint": "Loopback port every open connection dials — the panel’s own mtproto (mtg) listener. 0 resolves automatically to the lowest-id enabled mtproto inbound; set it only to pin a specific backend.",
         "maskTitle": "Mask page title",
-        "maskTitleHint": "Browser tab title of the mask page shown to unauthenticated visitors, e.g. “Maintenance”. Keep it boring — the page should look like routine infrastructure, not a proxy."
+        "maskTitleHint": "Browser tab title of the mask page shown to unauthenticated visitors, e.g. “Maintenance”. Keep it boring — the page should look like routine infrastructure, not a proxy.",
+        "adtagWarning": "The tag must come from @MTProxybot REGISTERED FOR THIS SERVER — the bot connects to the running proxy to verify it before issuing the tag. Enabling it switches the core to middle-proxy mode: clients are routed through Telegram’s middle proxies, and an unregistered or mismatched tag makes the proxy unreachable for everyone. Test with a real client right after enabling."
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -425,7 +426,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",

@@ -326,6 +326,10 @@ export default function VpnProtocolFields({ protocol, inboundId }: VpnProtocolFi
           );
         })}
 
+      {protocol === 'mtproto-c' && Boolean(settingsWatch?.adtagEnable) && (
+        <Alert type="warning" showIcon message={t('pages.vpnProtocols.fields.adtagWarning')} />
+      )}
+
       {certKind && (
         <>
           <Form.Item label={t('pages.vpnProtocols.certificate')}>

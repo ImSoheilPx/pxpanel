@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.24
+
+- Telegram proxy diagnostics, verified against the live deployment with a real MTProto client (telethon): the proxy pipeline itself is sound — a full MTProto key exchange through the tunnel succeeds in direct mode.
+- Root cause of the reported "sponsored proxies don't work": the @MTProxybot ad tag must be issued for the SAME server (the bot connects to the running proxy to verify it). With a tag on, the core runs in middle-proxy mode — clients are routed through Telegram's middle proxies — and an unregistered/mismatched tag leaves the proxy unreachable for every client. The Sponsored section now shows a prominent warning Alert (mtproto-c and mtproto forms), the field hint carries the registration requirement, and both texts are localized in all 14 languages.
+- Core Settings: fixed the raw-key card names (pages.core.coreNames.ipsec and the new mtproto-c / mtproto-web rows) — the derived IPsec card and the v1.0.22 protocol cores now have localized names in every locale.
+- Version bumped to 1.0.24.
+
 ## 1.0.23
 
 - Tooltips now always follow the panel's display language: fixed the v1.0.22 locale regression where English panels rendered Persian hints (and Persian panels English labels) for the new-protocol fields, and rebuilt every affected hint with purpose, example values and suggested settings (the same depth as the xray Address tooltip), across all 14 locales.

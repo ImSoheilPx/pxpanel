@@ -2795,7 +2795,7 @@
         "tlsDomain": "FakeTLS 網域",
         "tlsDomainHint": "FakeTLS ServerHello 偽裝中呈現的網域。用戶端可依帳號覆寫。",
         "adtagEnable": "贊助頻道",
-        "adtagEnableHint": "將此入站歸因到贊助頻道：貼上 @MTProxybot 簽發的 32 位十六進位廣告標籤。有標籤時代理切換到 Telegram middle-proxy 模式，並關閉整個入站的 Xray 路由。 範例標籤：0123456789abcdef0123456789abcdef；開啟後核心以 middle-proxy 模式執行。",
+        "adtagEnableHint": "將此入站歸因到贊助頻道：貼上 @MTProxybot 簽發的 32 位十六進位廣告標籤。有標籤時代理切換到 Telegram middle-proxy 模式，並關閉整個入站的 Xray 路由。 範例標籤：0123456789abcdef0123456789abcdef；開啟後核心以 middle-proxy 模式執行。 標籤必須由 @MTProxybot 為本伺服器簽發——先用機器人註冊執行中的代理，再貼上標籤。",
         "adtag": "廣告標籤",
         "adtagHint": "恰好 32 個十六進位字元，例如 0123456789abcdef0123456789abcdef。關閉開關時自動清空。 來自 @MTProxybot 的 32 位十六進位字元，例如 0123456789abcdef0123456789abcdef。",
         "keepaliveInterval": "Keepalive 間隔",
@@ -2831,7 +2831,8 @@
         "backendPort": "後端連接埠",
         "backendPortHint": "中繼為每條流所連接的 mtproto sidecar 環回連接埠。 0 = 自動使用最小 ID 的已啟用 mtproto 入站；僅在固定後端時才手動填。",
         "maskTitle": "偽裝標題",
-        "maskTitleHint": "瀏覽器落在偽裝（歡迎）頁上時顯示的頁面標題。 例如「維護中」——頁面應看起來像一般基礎設施。"
+        "maskTitleHint": "瀏覽器落在偽裝（歡迎）頁上時顯示的頁面標題。 例如「維護中」——頁面應看起來像一般基礎設施。",
+        "adtagWarning": "標籤必須來自為本伺服器註冊的 @MTProxybot——機器人會連線到執行中的代理進行驗證。開啟後核心以 middle-proxy 模式執行：用戶端經由 Telegram 中間代理轉發，未註冊或不符的標籤會讓代理對所有人完全無法使用。開啟後請立即用真實用戶端測試。"
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -2962,7 +2963,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",

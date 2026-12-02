@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Input, InputNumber, Select, Switch } from 'antd';
+import { Alert, Input, InputNumber, Select, Switch } from 'antd';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import { FormField } from '@/components/form/rhf';
@@ -31,13 +31,16 @@ export default function MtprotoFields() {
         <Switch />
       </FormField>
       {adtagEnable && (
-        <FormField
-          name={['settings', 'adtag']}
-          label={t('pages.vpnProtocols.fields.adtag')}
-          tooltip={t('pages.vpnProtocols.fields.adtagHint')}
-        >
-          <Input allowClear placeholder="0123456789abcdef0123456789abcdef" maxLength={32} />
-        </FormField>
+        <>
+          <FormField
+            name={['settings', 'adtag']}
+            label={t('pages.vpnProtocols.fields.adtag')}
+            tooltip={t('pages.vpnProtocols.fields.adtagHint')}
+          >
+            <Input allowClear placeholder="0123456789abcdef0123456789abcdef" maxLength={32} />
+          </FormField>
+          <Alert type="warning" showIcon message={t('pages.vpnProtocols.fields.adtagWarning')} />
+        </>
       )}
       <FormField
         name={['settings', 'fakeTlsDomain']}

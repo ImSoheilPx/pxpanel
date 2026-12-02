@@ -2795,7 +2795,7 @@
         "tlsDomain": "Dominio FakeTLS",
         "tlsDomainHint": "Dominio presentado en el ServerHello de camuflaje de FakeTLS. El cliente puede sobrescribirlo por cuenta.",
         "adtagEnable": "Canal patrocinado",
-        "adtagEnableHint": "Atribuye este inbound a un canal patrocinado: pega la etiqueta de anuncio hex de 32 caracteres emitida por @MTProxybot. Una etiqueta cambia el proxy al modo middle-proxy de Telegram y desactiva el enrutamiento Xray para todo el inbound. Ejemplo de etiqueta: 0123456789abcdef0123456789abcdef; el núcleo pasa a modo middle-proxy.",
+        "adtagEnableHint": "Atribuye este inbound a un canal patrocinado: pega la etiqueta de anuncio hex de 32 caracteres emitida por @MTProxybot. Una etiqueta cambia el proxy al modo middle-proxy de Telegram y desactiva el enrutamiento Xray para todo el inbound. Ejemplo de etiqueta: 0123456789abcdef0123456789abcdef; el núcleo pasa a modo middle-proxy. La etiqueta debe emitirla @MTProxybot para este servidor: registre primero el proxy en ejecución con el bot y pegue la etiqueta.",
         "adtag": "Etiqueta de anuncio",
         "adtagHint": "Exactamente 32 caracteres hex, p. ej. 0123456789abcdef0123456789abcdef. Se vacía automáticamente al apagar el interruptor. Exactamente 32 caracteres hex del bot @MTProxybot, p. ej. 0123456789abcdef0123456789abcdef.",
         "keepaliveInterval": "Intervalo de keepalive",
@@ -2831,7 +2831,8 @@
         "backendPort": "Puerto del backend",
         "backendPortHint": "Puerto de loopback del sidecar mtproto al que llama el relay por cada flujo. 0 = se resuelve al inbound mtproto activo de menor ID; fíjalo solo para anclar el backend.",
         "maskTitle": "Título de la portada",
-        "maskTitleHint": "Título de la página de portada (bienvenida) donde aterrizan los navegadores. P. ej. «Mantenimiento» — debe parecer infraestructura corriente."
+        "maskTitleHint": "Título de la página de portada (bienvenida) donde aterrizan los navegadores. P. ej. «Mantenimiento» — debe parecer infraestructura corriente.",
+        "adtagWarning": "La etiqueta debe provenir de @MTProxybot REGISTRADO PARA ESTE SERVIDOR — el bot se conecta al proxy en marcha para verificarlo. Al activarlo el núcleo pasa a modo middle-proxy: los clientes se enrutan por los proxies intermedios de Telegram y una etiqueta sin registrar o equivocada deja el proxy inaccesible para todos. Prueba con un cliente real justo después de activarlo."
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -2962,7 +2963,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",

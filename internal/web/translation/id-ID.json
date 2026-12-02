@@ -2795,7 +2795,7 @@
         "tlsDomain": "Domain FakeTLS",
         "tlsDomainHint": "Domain yang disajikan dalam penyamaran ServerHello FakeTLS. Klien dapat menggantinya per akun.",
         "adtagEnable": "Kanal sponsor",
-        "adtagEnableHint": "Mengaitkan inbound ini ke kanal sponsor: tempel tag iklan hex 32 karakter dari @MTProxybot. Tag memindahkan proxy ke mode middle-proxy Telegram dan mematikan perutean Xray untuk seluruh inbound. Contoh tag: 0123456789abcdef0123456789abcdef; core berjalan dalam mode middle-proxy.",
+        "adtagEnableHint": "Mengaitkan inbound ini ke kanal sponsor: tempel tag iklan hex 32 karakter dari @MTProxybot. Tag memindahkan proxy ke mode middle-proxy Telegram dan mematikan perutean Xray untuk seluruh inbound. Contoh tag: 0123456789abcdef0123456789abcdef; core berjalan dalam mode middle-proxy. Tag harus diterbitkan @MTProxybot untuk server ini — daftarkan proxy yang berjalan ke bot terlebih dahulu, lalu tempel tag.",
         "adtag": "Tag iklan",
         "adtagHint": "Tepat 32 karakter hex, mis. 0123456789abcdef0123456789abcdef. Dikosongkan otomatis saat saklar dimatikan. Tepat 32 karakter hex dari bot @MTProxybot, mis. 0123456789abcdef0123456789abcdef.",
         "keepaliveInterval": "Interval keepalive",
@@ -2831,7 +2831,8 @@
         "backendPort": "Port backend",
         "backendPortHint": "Port loopback sidecar mtproto yang dihubungi relay untuk setiap stream. 0 = otomatis inbound mtproto aktif dengan ID terkecil; isi hanya untuk mengunci backend.",
         "maskTitle": "Judul topeng",
-        "maskTitleHint": "Judul halaman yang tampil pada halaman topeng (sambutan). Mis. “Pemeliharaan” — halaman harus terlihat seperti infrastruktur biasa."
+        "maskTitleHint": "Judul halaman yang tampil pada halaman topeng (sambutan). Mis. “Pemeliharaan” — halaman harus terlihat seperti infrastruktur biasa.",
+        "adtagWarning": "Tag harus berasal dari @MTProxybot yang TERDAFTAR UNTUK SERVER INI — bot terhubung ke proxy yang berjalan untuk memverifikasinya. Mengaktifkannya mengubah core ke mode middle-proxy: klien dirutekan melalui middle proxy Telegram, dan tag yang tidak terdaftar atau tidak cocok membuat proxy tidak dapat diakses siapa pun. Uji dengan klien nyata segera setelah mengaktifkan."
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -2962,7 +2963,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",

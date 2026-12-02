@@ -2795,7 +2795,7 @@
         "tlsDomain": "FakeTLS ドメイン",
         "tlsDomainHint": "FakeTLS の ServerHello 偽装で提示されるドメイン。クライアントはアカウントごとに上書きできます。",
         "adtagEnable": "スポンサーチャンネル",
-        "adtagEnableHint": "このインバウンドをスポンサーチャンネルに紐付けます：@MTProxybot が発行した 32 文字の広告タグを貼り付けてください。タグがあるとプロキシは Telegram の middle-proxy モードになり、このインバウンド全体の Xray ルーティングが無効になります。 タグ例：0123456789abcdef0123456789abcdef。有効化するとコアは middle-proxy モードで動作します。",
+        "adtagEnableHint": "このインバウンドをスポンサーチャンネルに紐付けます：@MTProxybot が発行した 32 文字の広告タグを貼り付けてください。タグがあるとプロキシは Telegram の middle-proxy モードになり、このインバウンド全体の Xray ルーティングが無効になります。 タグ例：0123456789abcdef0123456789abcdef。有効化するとコアは middle-proxy モードで動作します。 タグは @MTProxybot がこのサーバー向けに発行したものである必要があります。まず稼働中のプロキシをボットに登録してからタグを貼り付けてください。",
         "adtag": "広告タグ",
         "adtagHint": "ちょうど 32 文字の 16 進数（例：0123456789abcdef0123456789abcdef）。スイッチを切ると自動的に空になります。 @MTProxybot が発行するちょうど 32 文字の hex。例：0123456789abcdef0123456789abcdef。",
         "keepaliveInterval": "Keepalive 間隔",
@@ -2831,7 +2831,8 @@
         "backendPort": "バックエンドポート",
         "backendPortHint": "リレーが各ストリームの接続先にする mtproto サイドカーのループバックポート。 0 = 有効な最小 ID の mtproto inbound を自動解決。固定したい場合のみ入力。",
         "maskTitle": "マスクタイトル",
-        "maskTitleHint": "ブラウザーが着地するマスク（ウェルカム）ページのタイトル。 例：「メンテナンス」——ページは普通のインフラに見えるべきです。"
+        "maskTitleHint": "ブラウザーが着地するマスク（ウェルカム）ページのタイトル。 例：「メンテナンス」——ページは普通のインフラに見えるべきです。",
+        "adtagWarning": "タグはこのサーバー用に登録した @MTProxybot が発行したものが必要です——ボットは検証のため稼働中のプロキシに接続します。有効化するとコアは middle-proxy モードになり、クライアントは Telegram の中間プロキシ経由になります。未登録や不一致のタグではプロキシは全員に対して到達不能になります。有効化後すぐに実クライアントで確認してください。"
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -2962,7 +2963,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",

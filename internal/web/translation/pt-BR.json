@@ -2795,7 +2795,7 @@
         "tlsDomain": "Domínio FakeTLS",
         "tlsDomainHint": "Domínio apresentado no ServerHello de camuflagem do FakeTLS. O cliente pode sobrescrevê-lo por conta.",
         "adtagEnable": "Canal patrocinado",
-        "adtagEnableHint": "Atribui este inbound a um canal patrocinado: cole a tag de anúncio hex de 32 caracteres emitida pelo @MTProxybot. Uma tag muda o proxy para o modo middle-proxy do Telegram e desliga o roteamento Xray de todo o inbound. Exemplo de tag: 0123456789abcdef0123456789abcdef; o core roda em modo middle-proxy.",
+        "adtagEnableHint": "Atribui este inbound a um canal patrocinado: cole a tag de anúncio hex de 32 caracteres emitida pelo @MTProxybot. Uma tag muda o proxy para o modo middle-proxy do Telegram e desliga o roteamento Xray de todo o inbound. Exemplo de tag: 0123456789abcdef0123456789abcdef; o core roda em modo middle-proxy. A tag deve ser emitida pelo @MTProxybot para este servidor: registre primeiro o proxy em execução com o bot e cole a tag.",
         "adtag": "Tag de anúncio",
         "adtagHint": "Exatamente 32 caracteres hex, ex.: 0123456789abcdef0123456789abcdef. É limpo automaticamente quando a chave desliga. Exatamente 32 caracteres hex do bot @MTProxybot, ex.: 0123456789abcdef0123456789abcdef.",
         "keepaliveInterval": "Intervalo de keepalive",
@@ -2831,7 +2831,8 @@
         "backendPort": "Porta do backend",
         "backendPortHint": "Porta de loopback do sidecar mtproto que o relay chama para cada fluxo. 0 = resolve para o inbound mtproto ativo de menor ID; preencha só para fixar o backend.",
         "maskTitle": "Título da máscara",
-        "maskTitleHint": "Título da página exibido na página de máscara (boas-vindas). Ex.: “Manutenção” — a página deve parecer infraestrutura comum."
+        "maskTitleHint": "Título da página exibido na página de máscara (boas-vindas). Ex.: “Manutenção” — a página deve parecer infraestrutura comum.",
+        "adtagWarning": "A tag deve vir do @MTProxybot REGISTRADO PARA ESTE SERVIDOR — o bot conecta-se ao proxy em execução para verificá-la. Ao ativar, o core passa ao modo middle-proxy: os clientes são roteados pelos proxies intermediários do Telegram e uma tag não registrada ou incorreta deixa o proxy inacessível para todos. Teste com um cliente real logo após ativar."
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -2962,7 +2963,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",

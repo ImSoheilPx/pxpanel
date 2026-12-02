@@ -2795,7 +2795,7 @@
         "tlsDomain": "FakeTLS 域名",
         "tlsDomainHint": "FakeTLS ServerHello 伪装中呈现的域名。客户端可按账号覆盖。",
         "adtagEnable": "赞助频道",
-        "adtagEnableHint": "将此入站归因到赞助频道：粘贴 @MTProxybot 签发的 32 位十六进制广告标签。有标签时代理切换到 Telegram middle-proxy 模式，并关闭整个入站的 Xray 路由。 示例标签：0123456789abcdef0123456789abcdef；开启后核心以 middle-proxy 模式运行。",
+        "adtagEnableHint": "将此入站归因到赞助频道：粘贴 @MTProxybot 签发的 32 位十六进制广告标签。有标签时代理切换到 Telegram middle-proxy 模式，并关闭整个入站的 Xray 路由。 示例标签：0123456789abcdef0123456789abcdef；开启后核心以 middle-proxy 模式运行。 标签必须由 @MTProxybot 为本服务器签发——先用机器人注册运行中的代理，再粘贴标签。",
         "adtag": "广告标签",
         "adtagHint": "恰好 32 个十六进制字符，例如 0123456789abcdef0123456789abcdef。关闭开关时自动清空。 来自 @MTProxybot 的 32 位十六进制字符，例如 0123456789abcdef0123456789abcdef。",
         "keepaliveInterval": "Keepalive 间隔",
@@ -2831,7 +2831,8 @@
         "backendPort": "后端端口",
         "backendPortHint": "中继为每条流所连接的 mtproto sidecar 环回端口。 0 = 自动使用最小 ID 的已启用 mtproto 入站；仅固定后端时才手动填写。",
         "maskTitle": "伪装标题",
-        "maskTitleHint": "浏览器落在伪装（欢迎）页上时显示的页面标题。 例如“维护中”——页面应看起来像普通基础设施。"
+        "maskTitleHint": "浏览器落在伪装（欢迎）页上时显示的页面标题。 例如“维护中”——页面应看起来像普通基础设施。",
+        "adtagWarning": "标签必须来自为本服务器注册的 @MTProxybot——机器人会连接正在运行的代理进行验证。开启后核心以 middle-proxy 模式运行：客户端经由 Telegram 中间代理转发，未注册或不匹配的标签会让代理对所有人完全不可用。开启后请立即用真实客户端测试。"
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -2962,7 +2963,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",

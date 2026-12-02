@@ -2795,7 +2795,7 @@
         "tlsDomain": "FakeTLS doména",
         "tlsDomainHint": "Doména prezentovaná v maskovacom ServerHello FakeTLS. Klient ju môže pre účet prepísať.",
         "adtagEnable": "Sponzorský kanál",
-        "adtagEnableHint": "Priradí tento inbound k sponzorskému kanálu: vložte 32-znakový hex ad tag od @MTProxybot. Tag prepnie proxy do režimu middle-proxy Telegramu a vypne Xray smerovanie pre celý inbound. Príklad tagu: 0123456789abcdef0123456789abcdef; jadro beží v režime middle-proxy.",
+        "adtagEnableHint": "Priradí tento inbound k sponzorskému kanálu: vložte 32-znakový hex ad tag od @MTProxybot. Tag prepnie proxy do režimu middle-proxy Telegramu a vypne Xray smerovanie pre celý inbound. Príklad tagu: 0123456789abcdef0123456789abcdef; jadro beží v režime middle-proxy. Tag musí vydať @MTProxybot pre tento server — najprv zaregistrujte bežiaci proxy u bota a potom tag vložte.",
         "adtag": "Ad tag",
         "adtagHint": "Presne 32 hex znakov, napr. 0123456789abcdef0123456789abcdef. Automaticky sa vyprázdni pri vypnutí prepínača. Presne 32 hex znakov od bota @MTProxybot, napr. 0123456789abcdef0123456789abcdef.",
         "keepaliveInterval": "Interval keepalive",
@@ -2831,7 +2831,8 @@
         "backendPort": "Port backendu",
         "backendPortHint": "Loopback port mtproto sidecaru, ku ktorému sa relay pripája pre každý stream. 0 = automaticky prvý zapnutý mtproto inbound; vyplňte len na ukotvenie backendu.",
         "maskTitle": "Názov masky",
-        "maskTitleHint": "Názov stránky zobrazený na maske (welcome) stránke. Napr. „Údržba“ — stránka má vyzerať ako bežná infraštruktúra."
+        "maskTitleHint": "Názov stránky zobrazený na maske (welcome) stránke. Napr. „Údržba“ — stránka má vyzerať ako bežná infraštruktúra.",
+        "adtagWarning": "Tag musí prísť od bota @MTProxybot ZAREGISTROVANÉHO PRE TENTO SERVER — bot sa pred vydaním tagu pripojí na bežiaci proxy a overí ho. Zapnutie prepne jadro do režimu middle-proxy: klienti idú cez middle-proxy Telegramu a neregistrovaný alebo nesúhlasný tag robí proxy nedostupným pre všetkých. Hneď po zapnutí otestujte reálnym klientom."
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -2962,7 +2963,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",

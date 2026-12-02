@@ -2795,7 +2795,7 @@
         "tlsDomain": "Tên miền FakeTLS",
         "tlsDomainHint": "Tên miền được trình bày trong lớp nguỵ trang ServerHello của FakeTLS. Máy khách có thể ghi đè theo từng tài khoản.",
         "adtagEnable": "Kênh tài trợ",
-        "adtagEnableHint": "Gắn inbound này vào một kênh tài trợ: dán thẻ quảng cáo hex 32 ký tự do @MTProxybot cấp. Có thẻ, proxy chuyển sang chế độ middle-proxy của Telegram và tắt định tuyến Xray cho toàn bộ inbound. Ví dụ tag: 0123456789abcdef0123456789abcdef; core chạy ở chế độ middle-proxy.",
+        "adtagEnableHint": "Gắn inbound này vào một kênh tài trợ: dán thẻ quảng cáo hex 32 ký tự do @MTProxybot cấp. Có thẻ, proxy chuyển sang chế độ middle-proxy của Telegram và tắt định tuyến Xray cho toàn bộ inbound. Ví dụ tag: 0123456789abcdef0123456789abcdef; core chạy ở chế độ middle-proxy. Tag phải do @MTProxybot cấp cho máy chủ này — hãy đăng ký proxy đang chạy với bot trước, rồi dán tag vào.",
         "adtag": "Thẻ quảng cáo",
         "adtagHint": "Đúng 32 ký tự hex, vd. 0123456789abcdef0123456789abcdef. Tự động xóa khi tắt công tắc. Đúng 32 ký tự hex từ bot @MTProxybot, ví dụ 0123456789abcdef0123456789abcdef.",
         "keepaliveInterval": "Khoảng keepalive",
@@ -2831,7 +2831,8 @@
         "backendPort": "Cổng backend",
         "backendPortHint": "Cổng loopback của sidecar mtproto mà relay kết nối cho từng stream. 0 = tự chọn inbound mtproto đang bật có ID nhỏ nhất; chỉ đặt khi cần ghim backend.",
         "maskTitle": "Tiêu đề che",
-        "maskTitleHint": "Tiêu đề trang hiển thị trên trang che (chào mừng). Ví dụ “Bảo trì” — trang nên trông như hạ tầng bình thường."
+        "maskTitleHint": "Tiêu đề trang hiển thị trên trang che (chào mừng). Ví dụ “Bảo trì” — trang nên trông như hạ tầng bình thường.",
+        "adtagWarning": "Tag phải đến từ @MTProxybot ĐÃ ĐĂNG KÝ CHO CHÍNH MÁY CHỦ NÀY — bot sẽ kết nối tới proxy đang chạy để xác minh trước khi cấp tag. Bật chế độ này chuyển core sang middle-proxy: client được định tuyến qua các middle proxy của Telegram, và tag chưa đăng ký hoặc không khớp sẽ khiến proxy không thể truy cập với tất cả mọi người. Hãy thử bằng client thật ngay sau khi bật."
       },
       "toasts": {
         "deleted": "Inbound deleted",
@@ -2962,7 +2963,10 @@
         "mtproto": "MTProto",
         "ssh": "SSH Gateway",
         "xray": "Xray",
-        "radius": "RADIUS"
+        "radius": "RADIUS",
+        "ipsec": "IPsec (charon)",
+        "mtproto-c": "MTProto-C (telemt)",
+        "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",
       "stop": "Stop",
