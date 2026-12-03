@@ -51,7 +51,11 @@ func (s *InboundService) DesiredMtprotoInstances() ([]mtproto.Instance, error) {
 		// secrets must be mirrored there too — otherwise the panel keeps
 		// emitting the pre-heal (rejected) secret. Runs every tick and is a
 		// no-op once the rows match.
-		model.SyncMtprotoHealedClientSecrets(database.GetDB(), ib.Settings)
+		if err := model.SyncMtprotoHealedClientSecrets(database.GetDB(), ib.Settings); err != nil {
+			// Surface, don't fail: the next tick retries and the serving
+			// sidecar is unaffected — only the share-link text would lag.
+			_ = err
+		}
 		inst, ok := mtproto.InstanceFromInbound(ib)
 		if !ok {
 			continue

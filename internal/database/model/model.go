@@ -759,7 +759,7 @@ const defaultMtprotoHealDomain = "www.cloudflare.com"
 // inbound's settings JSON into the clients-table rows. The share-link builder
 // reads the table, so without this sync a healed inbound keeps emitting the
 // pre-heal (rejected) secret until the client is re-saved.
-func SyncMtprotoHealedClientSecrets(db *gorm.DB, healedSettings string) {
+func SyncMtprotoHealedClientSecrets(db *gorm.DB, healedSettings string) error {
 	var parsed struct {
 		Clients []struct {
 			Email  string `json:"email"`
@@ -767,14 +767,22 @@ func SyncMtprotoHealedClientSecrets(db *gorm.DB, healedSettings string) {
 		} `json:"clients"`
 	}
 	if err := json.Unmarshal([]byte(healedSettings), &parsed); err != nil {
-		return
+		return err
 	}
 	for _, c := range parsed.Clients {
 		if c.Email == "" || c.Secret == "" {
 			continue
 		}
-		db.Model(&Client{}).Where("email = ? AND secret <> ?", c.Email, c.Secret).Update("secret", c.Secret)
+		// ClientRecord is the gorm model for the clients table; the settings-
+		// shaped Client struct cannot be used here (its Reverse relation has
+		// no foreign key, which breaks schema resolution and silently no-ops).
+		if err := db.Model(&ClientRecord{}).
+			Where("email = ? AND secret <> ?", c.Email, c.Secret).
+			Update("secret", c.Secret).Error; err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 // ValidMtprotoAdTag reports whether a Telegram advertising tag from
