@@ -734,16 +734,23 @@ func mtprotoSecretMiddle(secret string) string {
 	return mtprotoRandomMiddle()
 }
 
-// EnsureMtprotoFakeTLSSecret rebuilds a client secret into the canonical
-// FakeTLS form (`ee` + 32 hex + domain hex) so a secret carried over from
-// another plane (or pasted bare) still matches what mtg serves. The user's
-// hex middle is kept when it is valid; otherwise a fresh middle is minted.
+// EnsureMtprotoFakeTLSSecret heals the one secret shape the serving core
+// rejects outright: the bare 32-hex middle carried over from a plane that
+// stores the middle part alone. It is rebuilt into the canonical FakeTLS
+// form (`ee` + the same 32 hex + the domain hex) so the client keeps its
+// identity. Any other secret — a valid FakeTLS blob, a legacy shape, or
+// free-form text — is preserved verbatim, as before.
 func EnsureMtprotoFakeTLSSecret(secret, domain string) string {
 	if domain == "" {
 		domain = defaultMtprotoHealDomain
 	}
-	middle := mtprotoSecretMiddle(secret)
-	return "ee" + middle + hex.EncodeToString([]byte(domain))
+	if len(secret) != 32 {
+		return secret
+	}
+	if _, err := hex.DecodeString(secret); err != nil {
+		return secret
+	}
+	return "ee" + secret + hex.EncodeToString([]byte(domain))
 }
 
 const defaultMtprotoHealDomain = "www.cloudflare.com"
