@@ -38,22 +38,20 @@ func (s *InboundService) DesiredMtprotoInstances() ([]mtproto.Instance, error) {
 		// bare secret, which InstanceFromInbound rejects — silently dropping the
 		// whole inbound from the desired set and leaving the core "Stopped" with
 		// no diagnostic. The healed form is persisted so share links match.
-		if healed, ok := model.HealMtprotoClientSecrets(ib.Settings); ok {
+		healed, changed := model.HealMtprotoClientSecrets(ib.Settings)
+		if changed {
 			ib.Settings = healed
-			db := database.GetDB()
-			if err := db.Model(&model.Inbound{}).
+			// Keep serving with the in-memory healed form even if the
+			// persistence fails; the next tick retries the write.
+			_ = database.GetDB().Model(&model.Inbound{}).
 				Where("id = ?", ib.Id).
-				Update("settings", healed).Error; err != nil {
-				// Keep serving with the in-memory healed form even if the
-				// persistence fails; the next tick retries the write.
-				_ = err
-			} else {
-				// The share-link builder reads the clients table, so the
-				// healed secrets must be mirrored there too — otherwise the
-				// panel keeps emitting the pre-heal (rejected) secret.
-				model.SyncMtprotoHealedClientSecrets(db, healed)
-			}
+				Update("settings", healed).Error
 		}
+		// The share-link builder reads the clients table, so the healed
+		// secrets must be mirrored there too — otherwise the panel keeps
+		// emitting the pre-heal (rejected) secret. Runs every tick and is a
+		// no-op once the rows match.
+		model.SyncMtprotoHealedClientSecrets(database.GetDB(), ib.Settings)
 		inst, ok := mtproto.InstanceFromInbound(ib)
 		if !ok {
 			continue

@@ -773,7 +773,7 @@ func SyncMtprotoHealedClientSecrets(db *gorm.DB, healedSettings string) {
 		if c.Email == "" || c.Secret == "" {
 			continue
 		}
-		db.Model(&Client{}).Where("email = ?", c.Email).Update("secret", c.Secret)
+		db.Model(&Client{}).Where("email = ? AND secret <> ?", c.Email, c.Secret).Update("secret", c.Secret)
 	}
 }
 
