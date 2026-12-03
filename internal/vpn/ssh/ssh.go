@@ -1,9 +1,9 @@
 // Package ssh is the SSH relay protocol: an in-binary Go SSH gateway (golang.org/x/
 // crypto/ssh) with no bundled daemon, no kernel module, no nftables and no per-client
 // tunnel IP. Ported from vpn-ui web/service/ssh.go, ssh_server.go, ssh_socks.go,
-// ssh_udpgw.go and sshoutbound.go (module github.com/mhsanaei/3x-ui/v2 — Sir-MmD's
+// ssh_udpgw.go and sshoutbound.go (module of the source fork — Sir-MmD's
 // vpn-ui tree, WAVE-2 P5). Verbatim port with the import rewrite
-// github.com/mhsanaei/3x-ui/v2 -> github.com/ImSoheilPx/pxpanel and vpn-ui's
+// the source module -> github.com/ImSoheilPx/pxpanel and vpn-ui's
 // web/service cross-calls re-pointed at the internal/vpn foundation seams:
 //
 //	database.GetDB()          -> vpn.DB()              (internal/vpn, injected handle)

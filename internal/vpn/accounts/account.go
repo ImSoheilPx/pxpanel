@@ -35,7 +35,7 @@ type AccountService struct{}
 // -----------------------------------------------------------------------------
 // Validation
 //
-// None of this existed in upstream 3x-ui. Client emails, subIds and VPN
+// None of this existed in the upstream panel. Client emails, subIds and VPN
 // usernames were accepted verbatim and written straight into line-oriented
 // daemon config files and into Xray's traffic stat names, both of which have
 // delimiters. These helpers are enforced on the WRITE path only.

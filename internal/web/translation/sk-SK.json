@@ -2684,7 +2684,6 @@
         "awg": "AmneziaWG",
         "gre": "GRE",
         "ssh": "SSH",
-        "mtproto-c": "MTProto-C",
         "mtproto-web": "MTProto-Web"
       },
       "deleteConfirm": "Delete inbound “{name}”?",
@@ -2965,7 +2964,6 @@
         "xray": "Xray",
         "radius": "RADIUS",
         "ipsec": "IPsec (charon)",
-        "mtproto-c": "MTProto-C (telemt)",
         "mtproto-web": "MTProto-Web"
       },
       "detail": "Detail",

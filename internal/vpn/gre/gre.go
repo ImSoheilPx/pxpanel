@@ -1,6 +1,6 @@
 // Package gre is vpn-ui's GRE service (web/service/gre.go + greipsec.go +
 // grelearn.go) ported verbatim into pxpanel, module import rewritten
-// mhsanaei/3x-ui/v2 → ImSoheilPx/pxpanel and the web/service cross-calls
+// the source fork → ImSoheilPx/pxpanel and the web/service cross-calls
 // re-pointed at the internal/vpn foundation seams (shared table in wgc's
 // package doc; the gre-specific ones):
 //

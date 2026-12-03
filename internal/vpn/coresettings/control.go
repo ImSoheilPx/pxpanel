@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/ImSoheilPx/pxpanel/internal/logger"
+	"github.com/ImSoheilPx/pxpanel/internal/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ipsec"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/pkgmgr"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/procmgr"
@@ -38,36 +39,20 @@ var (
 	manualStopNote = map[string]string{} // core -> what the operator last did
 )
 
-// latchCoreKey normalizes the two mtproto planes onto their single shared
-// daemon: stopping or starting either core stops/starts the same telemt
-// children, so they share one latch. mtproto-web deliberately does NOT share
-// it: it is a separate in-binary sidecar with its own listeners.
-func latchCoreKey(name string) string {
-	if name == "mtproto-c" {
-		return "mtproto"
-	}
-	return name
-}
-
 // latchManualStop records an operator stop.
 func latchManualStop(name string) {
 	manualStopMu.Lock()
 	defer manualStopMu.Unlock()
-	manualStopped[latchCoreKey(name)] = true
-	manualStopNote[latchCoreKey(name)] = name
+	manualStopped[name] = true
+	manualStopNote[name] = name
 }
 
-// clearManualStop clears the latch after an explicit restart. Restarting either
-// mtproto plane restarts the shared daemon, so both clear together.
+// clearManualStop clears the latch after an explicit restart.
 func clearManualStop(name string) {
 	manualStopMu.Lock()
 	defer manualStopMu.Unlock()
-	key := latchCoreKey(name)
-	delete(manualStopped, key)
-	delete(manualStopNote, key)
-	if key == "mtproto" {
-		delete(manualStopNote, "mtproto-c")
-	}
+	delete(manualStopped, name)
+	delete(manualStopNote, name)
 }
 
 // CoreManuallyStopped reports whether the operator stopped this core from Core
@@ -77,18 +62,16 @@ func clearManualStop(name string) {
 func CoreManuallyStopped(name string) bool {
 	manualStopMu.Lock()
 	defer manualStopMu.Unlock()
-	return manualStopped[latchCoreKey(name)]
+	return manualStopped[name]
 }
 
-// CoreManuallyStoppedAs reports the core name the operator actually stopped
-// (mtproto vs mtproto-c share one daemon, so the row that was clicked wins),
+// CoreManuallyStoppedAs reports the core name the operator actually stopped,
 // for log lines.
 func CoreManuallyStoppedAs(name string) string {
 	manualStopMu.Lock()
 	defer manualStopMu.Unlock()
-	key := latchCoreKey(name)
-	if manualStopped[key] {
-		if as, ok := manualStopNote[key]; ok {
+	if manualStopped[name] {
+		if as, ok := manualStopNote[name]; ok {
 			return as
 		}
 	}
@@ -133,11 +116,14 @@ func (s *CoreService) restartCore(name string) error {
 	case "gre":
 		return s.gre.RestartServices()
 	case "mtproto":
-		return s.mtproto.RestartServices()
-	case "mtproto-c":
-		// Both mtproto planes share one daemon and one supervision prefix;
-		// RestartServices reconciles only mtproto-c inbounds against it.
-		return s.mtproto.RestartServices()
+		// The mtg sidecar plane (internal/mtproto): drive the manager to the
+		// desired set computed from the DB. The seam is wired by the web layer
+		// (WireVpnRuntimeSeams); unwired — tests, panel-only starts — report it
+		// rather than pretending the sidecars were restarted.
+		if MtprotoReconcile == nil {
+			return fmt.Errorf("mtproto reconcile is not wired (web wave)")
+		}
+		return MtprotoReconcile()
 	case "ssh":
 		return s.ssh.RestartServices()
 	case "mtproto-web":
@@ -157,7 +143,7 @@ func (s *CoreService) restartCore(name string) error {
 // one failing core doesn't abort the rest.
 func (s *CoreService) RestartAll() error {
 	var errs []string
-	for _, name := range []string{"xray", "l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wgc", "awg", "gre", "mtproto", "mtproto-c", "ssh", "mtproto-web", "radius"} {
+	for _, name := range []string{"xray", "l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wgc", "awg", "gre", "mtproto", "ssh", "mtproto-web", "radius"} {
 		if err := s.RestartCore(name); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", name, err))
 		}
@@ -213,11 +199,10 @@ func (s *CoreService) stopCore(name string) error {
 	case "gre":
 		return s.gre.StopServices()
 	case "mtproto":
-		return s.mtproto.StopServices()
-	case "mtproto-c":
-		// One daemon, one prefix: stopping either mtproto plane's core stops
-		// the same telemt children. (StopServices is idempotent.)
-		return s.mtproto.StopServices()
+		// The mtg sidecar manager owns its children directly (they are not
+		// procMgr processes); StopAll stops every sidecar it supervises.
+		mtproto.GetManager().StopAll()
+		return nil
 	case "ssh":
 		return s.ssh.StopServices()
 	case "mtproto-web":
@@ -281,10 +266,10 @@ func (s *CoreService) CoreLogs(name string) string {
 		}
 		return fmt.Sprintf("GRE runs in-kernel via netlink (no daemon log).\nTunnel(s) up: %s\nFOU (UDP encap) available: %s", up, fou)
 	case "mtproto":
-		return procmgr.GetProcManager().LogsByPrefix(mtprotoProcPrefix)
-	case "mtproto-c":
-		// One daemon, one prefix: the telemt log serves both mtproto planes.
-		return procmgr.GetProcManager().LogsByPrefix(mtprotoProcPrefix)
+		// The mtg sidecar logs through the panel logger ("mtproto: mtg <inbound>
+		// | <line>"), not a procMgr capture buffer, so the core log is the
+		// matching panel-log slice.
+		return filterLogs("mtproto: mtg")
 	case "ssh":
 		running := "no"
 		if s.ssh.AnyRunning() {

@@ -2,7 +2,7 @@
 // the paired-inbound machinery that lets the VPN protocols (the vpn-ui lineage)
 // ride the panel's core for routing and accounting.
 //
-// Provenance. Ported from vpn-ui (github.com/mhsanaei/3x-ui/v2 fork):
+// Provenance. Ported from vpn-ui (the source panel fork):
 //
 //   - xray/api.go fork-account section (anytls/tuic/naive) -> forkaccount.go.
 //     The panel links the published xray-core module; those three account
@@ -25,12 +25,12 @@
 //     is registered by its own wave).
 //   - web/service/xray.go restart request hooks -> restart.go, as seams into
 //     the web layer's own restart machinery (internal/web already ships the
-//     3x-ui-lineage XrayService; the vpn side only asks, never manages the
+//     upstream-lineage XrayService; the vpn side only asks, never manages the
 //     process).
 //
 // NOT ported: the rest of vpn-ui's xray/ package (Config, InboundConfig,
 // XrayAPI, Process, LogWriter, GetAccessLogPath &c). The target already ships
-// that surface as internal/xray (a NEWER 3x-ui v2 lineage: hot-diff, node
+// that surface as internal/xray (a NEWER upstream v2 lineage: hot-diff, node
 // trees, delta-based GetTraffic). This package imports those types instead of
 // redefining them, so there is exactly one Xray config graph on the panel.
 //

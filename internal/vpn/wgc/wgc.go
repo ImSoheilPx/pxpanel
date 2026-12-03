@@ -1,5 +1,5 @@
 // Package wgc is vpn-ui's WireGuard (C) service (web/service/wgc.go) ported
-// verbatim into pxpanel, module import rewritten mhsanaei/3x-ui/v2 →
+// verbatim into pxpanel, module import rewritten from the source fork →
 // ImSoheilPx/pxpanel and the web/service cross-calls re-pointed at the
 // internal/vpn foundation seams:
 //

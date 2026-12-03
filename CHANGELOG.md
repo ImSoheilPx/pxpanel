@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.26
+
+- Removed the MTProto-C protocol from the panel entirely: the protocol picker, its inbound form, its Core Settings card, the share-link path, the telemt sidecar plane and its traffic rollup. Existing MTProto-C inbounds are cleaned up on upgrade. The Telegram proxies are now MTProto-WEB (recommended) and MTProto (mtg).
+- Fixed MTProto (mtg) inbounds never starting when a client secret was carried over from another plane: a bare 32-hex secret silently dropped the whole inbound from the desired-sidecar set, leaving the core "Stopped" with restarts doing nothing. Client secrets are now healed into the canonical FakeTLS form on every client add/update, and the reconcile job self-heals and persists existing inbounds - no action required on upgrade.
+- Client secrets edited through the client form are now normalized on save (the inbound save path already did this; the client path was the gap).
+- Bilingual Telegram proxy guides updated for the removal and the current recommended setup.
+- GitHub release titles are now the bare version number; historical titles were normalized.
+- Version bumped to 1.0.26.
+
 ## 1.0.25
 
 - Fixed the "dd/ee transports don't connect" report with a live-verified root cause: the mtproto-c share links carried the client's BARE secret, i.e. a classic-format link — accepted while Classic was enabled, refused as an unknown transport the moment Classic was turned off. The link builder now derives the secret from the client's transport modes: `ee`+FakeTLS domain when enabled (preferred), `dd` when secure is enabled, bare only for classic — one link per enabled mode, matching the core's own link output.

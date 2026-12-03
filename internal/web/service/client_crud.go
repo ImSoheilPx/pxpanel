@@ -22,7 +22,6 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/tuic"
 	"github.com/ImSoheilPx/pxpanel/internal/util/common"
 	"github.com/ImSoheilPx/pxpanel/internal/util/random"
-	"github.com/ImSoheilPx/pxpanel/internal/vpn/defaults"
 	"github.com/ImSoheilPx/pxpanel/internal/xray"
 
 	"gorm.io/gorm"
@@ -511,9 +510,18 @@ func (s *ClientService) fillProtocolDefaultsAgainstExisting(c *model.Client, ib 
 		if c.Auth == "" {
 			c.Auth = strings.ReplaceAll(uuid.NewString(), "-", "")
 		}
-	case model.MTProto, defaults.ProtoMTProtoC:
+	case model.MTProto:
+		domain := mtprotoDomainFromSettings(ib.Settings)
+		if domain == "" {
+			domain = defaultMtprotoDomain
+		}
 		if c.Secret == "" {
-			c.Secret = model.GenerateFakeTLSSecret(mtprotoDomainFromSettings(ib.Settings))
+			c.Secret = model.GenerateFakeTLSSecret(domain)
+		} else if healed := model.EnsureMtprotoFakeTLSSecret(c.Secret, domain); healed != c.Secret {
+			// A secret carried over from another plane (e.g. a bare hex value)
+			// would otherwise be rejected by the serving core and drop
+			// the whole inbound from the desired set.
+			c.Secret = healed
 		}
 	case model.TUIC:
 		if err := tuic.ValidateRelayEmail(c.Email); err != nil {

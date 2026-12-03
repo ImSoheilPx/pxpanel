@@ -33,7 +33,6 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/cert"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/coresettings"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/defaults"
-	"github.com/ImSoheilPx/pxpanel/internal/vpn/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/openvpn"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/procmgr"
 	"github.com/ImSoheilPx/pxpanel/internal/web/service"
@@ -49,7 +48,7 @@ import (
 
 // initVpnCliDB opens the database and hands the handle to the vpn subtree, the
 // same wiring runWebServer does. The CLI verbs run before/without the web
-// server, and every reader below (SettingService, UserService, the mtproto
+// server, and every reader below (SettingService, UserService, the settings
 // lift's vpn.DB, the OpenVPN hooks' vpn.RadiusSecret) is DB-backed: calling one
 // before InitDB would dereference a nil handle.
 func initVpnCliDB() error {
@@ -564,38 +563,22 @@ func fetchPublicIP(url string) string {
 
 // runVpnSettingsLift walks every inbound and lifts legacy VPN settings onto
 // the current shape, the half of vpn-ui's MigrateDB this panel's own
-// MigrateDB does not carry:
+// MigrateDB does not carry: the per-inbound defaults lift
+// (defaults.FillSettingsDefaults), so an inbound missing whole keys of its
+// protocol's shape (a legacy settings blob predating a protocol wave) gets
+// exactly the defaults the panel's own form would store.
 //
-//  1. mtproto.LiftClientSettingsToInbound — the one-shot move of connection
-//     modes, FakeTLS domain and device cap off an mtproto inbound's CLIENTS
-//     and onto the inbound itself. A restored backup, an imported foreign DB
-//     or this verb are the only ways a database arrives ALREADY OLD: the
-//     mtproto reader tolerates the old shape but a WRITER through the panel's
-//     form does not, it would post back what it read.
-//  2. per-inbound defaults lift — defaults.MtprotoSettingsLifter (the same
-//     pre-move blob rewriter the add path runs) followed by
-//     defaults.FillSettingsDefaults, so an inbound missing whole keys of its
-//     protocol's shape (a legacy settings blob predating a protocol wave)
-//     gets exactly the defaults the panel's own form would store.
-//
-// Both passes are idempotent and touch only the inbounds that actually change.
+// The pass is idempotent and touches only the inbounds that actually change.
 // Validation is deliberately NOT run here: a migration entry point should
-// lift, not judge, and the daemon configs tolerate what the lifter produces.
+// lift, not judge, and the daemon configs tolerate what the lift produces.
 func runVpnSettingsLift() {
 	// The CLI path does not run runWebServer's wiring, so the vpn.DB handle
-	// the mtproto lift reads and writes through has to be injected here.
+	// the settings lift reads and writes through has to be injected here.
 	if err := initVpnCliDB(); err != nil {
 		fmt.Println("warning: legacy-settings lift skipped, database unavailable:", err)
 		return
 	}
 
-	// 1. Client → inbound policy lift.
-	mt := &mtproto.MtprotoService{}
-	if err := mt.LiftClientSettingsToInbound(); err != nil {
-		fmt.Println("warning: lifting legacy MTProto client settings failed:", err)
-	}
-
-	// 2. Per-inbound defaults lift.
 	var inboundService service.InboundService
 	inbounds, err := inboundService.GetAllInbounds()
 	if err != nil {
@@ -609,9 +592,6 @@ func runVpnSettingsLift() {
 			continue
 		}
 		settings := ib.Settings
-		if defaults.MtprotoSettingsLifter != nil {
-			settings = defaults.MtprotoSettingsLifter(ib.Protocol, settings)
-		}
 		filled, ferr := defaults.FillSettingsDefaults(ib.Protocol, settings)
 		if ferr != nil {
 			fmt.Printf("warning: lifting settings defaults on inbound %d failed: %v\n", ib.Id, ferr)

@@ -10,7 +10,7 @@
 // package into aliases so the existing callers — l2tp, pptp, ipsec — keep
 // compiling untouched. New code should import coreconfig directly.
 //
-// Provenance of the machinery: vpn-ui (Sir-MmD/vpn-ui, 3x-ui v2.9.3 fork)
+// Provenance of the machinery: vpn-ui (Sir-MmD/vpn-ui, the v2.9.3 panel fork)
 // web/service/coreconfig.go, verbatim except that SettingService
 // getString/setString became direct reads/writes of the model.Setting KV row
 // (the settings service lands in a later wave) and the panel brand in the

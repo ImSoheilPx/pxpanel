@@ -1,56 +1,11 @@
 # Telegram Proxy Inbounds — Setup & Testing Guide (EN)
 
-> Verified against pxpanel v1.0.25 on a live server with a real MTProto client.
-> Applies to the three Telegram protocols pxpanel serves: **MTProto-C** (recommended), **MTProto** (the legacy mtg plane), and **MTProto-WEB**.
+> Verified against pxpanel v1.0.26 on a live server with a real MTProto client.
+> Applies to the two Telegram proxy protocols pxpanel serves: **MTProto-WEB** (recommended) and **MTProto** (the mtg plane, the classic option).
 
 ---
 
-## 1. MTProto-C (recommended)
-
-MTProto-C is the modern Telegram proxy plane, served by the **telemt** sidecar. It supports three transports:
-
-| Transport | Link prefix | Notes |
-|---|---|---|
-| **FakeTLS (ee)** | `ee…` | Traffic looks like TLS to `tlsDomain`. Recommended. |
-| **Secure (dd)** | `dd…` | Random-padding obfuscation, no TLS disguise. |
-| **Classic** | *(none)* | Plain MTProxy — the most detectable; use only for old clients. |
-
-### Steps
-
-1. **Inbounds → Add Inbound** → protocol **MTProto-C**.
-   - Pick a public **port** (the form pre-fills the engine defaults).
-   - In **Protocol** → keep **FakeTLS (ee)** ON (recommended) and **Secure (dd)** ON as a fallback.
-   - The camouflage domain (`tlsDomain`, default `www.cloudflare.com`) must resolve globally — any popular site works.
-2. **Add a client** (Clients tab) — the panel generates the secret.
-3. Save, then open the client's **Links** tab and copy the `tg://proxy?...` link.
-
-> **Important — re-add after changing transports.** The link bakes in the transport prefix. If you created the proxy while *Classic* was on and later switch the inbound to dd/ee, **delete the old proxy entry in Telegram and re-add it from the fresh link** — the old classic-format entry will silently stop connecting.
-
-### Testing (30 seconds)
-
-1. Open the link on the phone (or paste it into Telegram Desktop → Add proxy).
-2. Telegram shows a connection check mark; send any message in a chat.
-3. Back in the panel: the inbound's **connection counter increments** and the client appears online in the client list.
-
-If it fails: delete + re-add the proxy entry from the current link (stale links are the #1 cause), then confirm the phone's Telegram is up to date.
-
-## 2. Sponsored channels (@MTProxybot)
-
-Sponsored mode credits the proxy traffic to a Telegram channel.
-
-1. **First** keep the proxy in direct mode (no tag) and make sure a real client connects.
-2. Open [@MTProxybot](https://t.me/MTProxybot) → `/newproxy` → give it `server:port` → the bot **connects to the running proxy to verify it**, then issues a 32-hex **ad tag** for this exact server.
-3. Paste the tag into the inbound's **Sponsored channel** section (enable it) and save — the core restarts in middle-proxy mode.
-
-> ⚠️ **The tag is server-bound.** A tag copied from another server (or an unregistered one) makes the middle-proxy leg fail and the proxy becomes unreachable for *every* client — this is the most common "my sponsored proxy is dead" cause. Always re-test with a real client right after enabling, and disable the tag again if clients stop connecting.
-
-Per-client tags (Clients tab → sponsored override) credit that single client to a different channel.
-
-## 3. MTProto (legacy mtg plane)
-
-The original 3x-ui-compatible inbound, served by the **mtg** sidecar. Each client carries a full FakeTLS secret (`ee…` + domain). The setup flow is the same as MTProto-C; make sure the **MTPROTO core is installed** (Core Settings → install) before creating the inbound. Note: this plane has no per-transport switches — every client uses its FakeTLS secret.
-
-## 4. MTProto-WEB
+## 1. MTProto-WEB (recommended)
 
 Telegram's WEB proxy type (Telegram Desktop 7.1+): the proxy is reached through an ordinary HTTPS bridge page.
 
@@ -69,12 +24,27 @@ Telegram's WEB proxy type (Telegram Desktop 7.1+): the proxy is reached through 
 2. Open `http://<host>:<port>/?bridge=<capability>` (the capability rides in the panel's bridge link) → the full bridge page loads.
 3. Add the proxy in Telegram Desktop (WEB type) and connect.
 
-## 5. Troubleshooting checklist
+## 2. Sponsored channels (@MTProxybot)
+
+Sponsored mode credits the proxy traffic to a Telegram channel. The Sponsored-channel section lives on the **MTProto** (mtg) inbound form.
+
+1. **First** keep the proxy in direct mode (no tag) and make sure a real client connects.
+2. Open [@MTProxybot](https://t.me/MTProxybot) → `/newproxy` → give it `server:port` → the bot **connects to the running proxy to verify it**, then issues a 32-hex **ad tag** for this exact server.
+3. Paste the tag into the inbound's **Sponsored channel** section (enable it) and save — the core restarts in middle-proxy mode.
+
+> ⚠️ **The tag is server-bound.** A tag copied from another server (or an unregistered one) makes the middle-proxy leg fail and the proxy becomes unreachable for *every* client — this is the most common "my sponsored proxy is dead" cause. Always re-test with a real client right after enabling, and disable the tag again if clients stop connecting.
+
+Per-client tags (Clients tab → sponsored override) credit that single client to a different channel.
+
+## 3. MTProto (mtg plane — the classic option)
+
+The classic MTProto inbound, served by the **mtg** sidecar. Each client carries a full FakeTLS secret (`ee…` + domain). Make sure the **MTPROTO core is installed** (Core Settings → install) before creating the inbound. Note: this plane has no per-transport switches — every client uses its FakeTLS secret.
+
+## 4. Troubleshooting checklist
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Proxy connects with Classic but not dd/ee | The app still holds the **old classic-format link** | Delete + re-add from the fresh link |
 | Sponsored proxy dead for everyone | Tag not issued **for this server** | Re-register with @MTProxybot, or disable the tag |
 | MTProto-WEB relay not listening | **Host** left empty | Set the host and save |
-| ee clients rejected, dd works | Telegram app too old for the FakeTLS profile | Update the Telegram app |
-| Everything worked, then died after a reboot | Core not installed / not started | Core Settings → install/start the MTPROTO-C core |
+| `ee` clients rejected | Telegram app too old for the FakeTLS profile | Update the Telegram app |
+| Everything worked, then died after a reboot | Core not installed / not started | Core Settings → install/start the MTPROTO core |

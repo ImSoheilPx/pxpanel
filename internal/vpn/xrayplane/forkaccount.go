@@ -1,5 +1,5 @@
 // fork-account encoding, ported verbatim from vpn-ui xray/api.go (the fork
-// half of AddUser). Import rewrite only: mhsanaei/3x-ui/v2 -> ImSoheilPx/pxpanel,
+// half of AddUser). Import rewrite only: the source fork -> ImSoheilPx/pxpanel,
 // logger -> internal/vpn/log.
 package xrayplane
 
@@ -129,7 +129,7 @@ func getOptionalUserString(user map[string]any, key string) (string, error) {
 // protocol's account shape.
 //
 // vpn-ui carried this switch inside XrayAPI.AddUser; it lives outside here only
-// because internal/xray is the shared 3x-ui-lineage package and this wave does not
+// because internal/xray is the shared upstream-lineage package and this wave does not
 // edit it.
 func AddUser(api *xray.XrayAPI, Protocol string, inboundTag string, user map[string]any) error {
 	if api == nil {

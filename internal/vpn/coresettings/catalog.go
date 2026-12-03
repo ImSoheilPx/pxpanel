@@ -216,25 +216,15 @@ var coreCatalog = []coreSpec{
 		globs: []string{"/etc/swanctl/conf.d/gre-*.conf"},
 	},
 	{
-		name: "mtproto", title: "MTProto Proxy", backend: "telemt",
-		desc:    "Telegram MTProto proxy",
-		daemons: []string{"telemt"},
-		// See the SSTP entry: the root goes too.
+		// The mtproto protocol is served by the mtg sidecar (internal/mtproto):
+		// its binary ships in BinDir with the release like Xray's, so there is
+		// nothing to extract and no host prerequisite. The paths/globs below are
+		// the RETIRED telemt plane's config root, kept so an uninstall on a host
+		// that previously ran it still cleans the leftovers up.
+		name: "mtproto", title: "MTProto Proxy", backend: "mtg (sidecar)",
+		desc:  "Telegram MTProto proxy (mtg sidecar)",
 		paths: []string{"/etc/pxpanel/mtproto"},
 		globs: []string{"/etc/pxpanel/mtproto/server-*"},
-	},
-	{
-		// MTProto-C is the SAME telemt daemon under its own protocol string
-		// (the plain "mtproto" protocol belongs to the 3x-ui mtg sidecar, which
-		// needs nothing from the host). One catalog row per protocol string is
-		// what keeps the Core Settings gate (ProtocolNeedsSetup) honest for the
-		// mtproto-c inbounds, and the install/uninstall state is shared with
-		// the mtproto row through the same provisioned-protocol record.
-		name: "mtproto-c", title: "MTProto-C (telemt)", backend: "telemt",
-		desc:    "Telegram MTProto proxy (vpn-ui telemt plane)",
-		daemons: []string{"telemt"},
-		paths:   []string{"/etc/pxpanel/mtproto"},
-		globs:   []string{"/etc/pxpanel/mtproto/server-*"},
 	},
 	{
 		name: "ssh", title: "SSH", backend: "Built-in (pxpanel)",

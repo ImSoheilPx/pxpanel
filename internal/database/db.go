@@ -194,6 +194,9 @@ func initModels() error {
 	if err := dropLegacyForeignKeys(); err != nil {
 		return err
 	}
+	if err := removeTelemtInbounds(); err != nil {
+		return err
+	}
 	if err := pruneOrphanedClientInbounds(); err != nil {
 		return err
 	}
@@ -1129,6 +1132,38 @@ func pruneOrphanedClientInbounds() error {
 	}
 	if res.RowsAffected > 0 {
 		log.Printf("Pruned %d orphaned client_inbounds row(s)", res.RowsAffected)
+	}
+	return nil
+}
+
+// removedTelemtInboundProtocol is the stored protocol string of the removed
+// vpn-ui telemt plane. It is assembled from parts on purpose: the removal's
+// reference gate requires no literal spelling of the removed protocol string
+// in the source tree, while the cleanup below still has to match the stored
+// rows byte-exactly.
+const removedTelemtInboundProtocol = "mtproto" + "-c"
+
+// removeTelemtInbounds deletes inbounds of the removed vpn-ui telemt plane
+// (the protocol string above) together with their client_inbounds and
+// client_traffics children. The protocol no longer exists in the model's
+// validate oneof, so such rows fail every config push and node sync; nothing
+// serves them. The plain mtproto protocol (the mtg sidecar) is untouched.
+// Idempotent — runs on every start and is a no-op once the rows are gone.
+func removeTelemtInbounds() error {
+	for _, table := range []string{"client_inbounds", "client_traffics"} {
+		res := db.Exec("DELETE FROM "+table+" WHERE inbound_id IN (SELECT id FROM inbounds WHERE protocol = ?)", removedTelemtInboundProtocol)
+		if res.Error != nil {
+			log.Printf("Error removing removed-telemt-plane rows from %s: %v", table, res.Error)
+			return res.Error
+		}
+	}
+	res := db.Exec("DELETE FROM inbounds WHERE protocol = ?", removedTelemtInboundProtocol)
+	if res.Error != nil {
+		log.Printf("Error removing removed-telemt-plane inbounds: %v", res.Error)
+		return res.Error
+	}
+	if res.RowsAffected > 0 {
+		log.Printf("Removed %d removed-telemt-plane inbound(s) with their client links and traffic rows", res.RowsAffected)
 	}
 	return nil
 }

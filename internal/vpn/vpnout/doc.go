@@ -5,7 +5,7 @@
 // SO_BINDTODEVICE (streamSettings.sockopt.interface). The mirror image of the
 // inbound tunnel protocols, where the panel is the server.
 //
-// Provenance: ported from vpn-ui (Sir-MmD/vpn-ui, a 3x-ui v2.9.3 fork)
+// Provenance: ported from vpn-ui (Sir-MmD/vpn-ui, a v2.9.3 panel fork)
 // web/service/vpnoutbound.go + vpnoutcarrier.go + vpnoutvia.go (the framework)
 // and vpnout_wireguard.go / vpnout_awg.go / vpnout_gre.go / vpnout_openvpn.go /
 // vpnout_openconnect.go / vpnout_sstp.go / vpnout_ikev2.go (the drivers),

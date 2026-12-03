@@ -273,7 +273,7 @@ func init() {
 	if os.Getenv("PXPANEL_DB_FOLDER") != "" {
 		return
 	}
-	// Legacy 3x-ui data location: copy an old install's database into the new
+	// Legacy upstream-panel data location: copy an old install's database into the new
 	// pxpanel folder so an in-place upgrade keeps existing state.
 	oldDBPath := "/etc/x-ui/x-ui.db"
 	newDBFolder := GetDBFolderPath()

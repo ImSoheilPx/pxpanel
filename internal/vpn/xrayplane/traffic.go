@@ -72,7 +72,7 @@ func ProcessTraffic(matches []string, value int64, trafficMap map[string]*xray.T
 // TODO(traffic job wave): vpn-ui set CoreCounted=true on records created here —
 // this stat is "user>>><email>>>>traffic" and carries no inbound, so it is
 // precisely the bytes the panel has to attribute for itself. The target's
-// xray.ClientTraffic has no such field (it is the 3x-ui upstream shape); the
+// xray.ClientTraffic has no such field (it is the upstream shape); the
 // attribution pass belongs to the vpn traffic job, which must treat every record
 // built here as core-counted until it carries the flag on its own wrapper type.
 func ProcessClientTraffic(matches []string, value int64, clientTrafficMap map[string]*xray.ClientTraffic) {

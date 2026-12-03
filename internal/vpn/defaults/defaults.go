@@ -33,13 +33,7 @@ const (
 	ProtoAWG         model.Protocol = "awg"
 	ProtoGRE         model.Protocol = "gre"
 	ProtoMTProto     model.Protocol = "mtproto"
-	// ProtoMTProtoC is the vpn-ui telemt MTProto plane (Sir-MmD telemt daemon,
-	// one process per inbound, relay egress through a paired loopback socks).
-	// It is a DISTINCT protocol string from ProtoMTProto because 3x-ui itself
-	// has always owned the plain "mtproto" string with its own settings shape
-	// (the mtg sidecar), and both planes must stay creatable side by side.
-	ProtoMTProtoC model.Protocol = "mtproto-c"
-	ProtoSSH      model.Protocol = "ssh"
+	ProtoSSH         model.Protocol = "ssh"
 	// ProtoMTProtoWeb is Telegram's fourth proxy type (Telegram Desktop 7.1+):
 	// MTProto carried inside an ordinary HTTPS site through a WebView bridge
 	// page and the in-binary mtprotoweb relay sidecar. One inbound = one
@@ -391,8 +385,8 @@ func protocolSettingDefaults(protocol model.Protocol) []settingDefault {
 		}
 
 	case ProtoMTProto:
-		// Inbound.MtprotoSettings. The proxy's policy is the INBOUND's: telemt applies
-		// the FakeTLS domain process-wide, and its mode map has to be spelled out per
+		// Inbound.MtprotoSettings. The proxy's policy is the INBOUND's: the mtg
+		// sidecar applies the FakeTLS domain process-wide, and its mode map has to be spelled out per
 		// account or a missing entry reads as "no restriction". The secret, the link
 		// endpoints and the ad tag stay per-account, so none of them is seeded here.
 		//
@@ -410,21 +404,6 @@ func protocolSettingDefaults(protocol model.Protocol) []settingDefault {
 			def("clients", noClients()),
 			// The inbound-wide link endpoints, overridden per account by the client's
 			// own externalProxy.
-			def("externalProxy", emptyList()),
-		}
-
-	case ProtoMTProtoC:
-		// The vpn-ui telemt plane under its own protocol string. Same settings
-		// shape and defaults as the telemt case above — the ONLY difference
-		// between the two planes is the protocol string the row carries (and
-		// therefore which service wave claims it), never the payload.
-		return []settingDefault{
-			def("modeClassic", true),
-			def("modeSecure", true),
-			def("modeTls", true),
-			def("tlsDomain", "www.google.com"),
-			def("userLimit", 10),
-			def("clients", noClients()),
 			def("externalProxy", emptyList()),
 		}
 
@@ -467,7 +446,7 @@ func protocolSettingDefaults(protocol model.Protocol) []settingDefault {
 		}
 
 	case model.TUIC:
-		// Inbound.TuicSettings. TUIC predates the vpn-ui split in 3x-ui itself, so the
+		// Inbound.TuicSettings. TUIC predates the vpn-ui split in the upstream panel, so the
 		// pxpanel model constant carries the same value; it is listed here because the
 		// vpn-ui stack gave it a server-side settings shape.
 		return []settingDefault{
@@ -598,13 +577,6 @@ func NormalizeInboundSettings(inbound *model.Inbound) error {
 	if inbound == nil {
 		return nil
 	}
-	// MTProto only, and BEFORE the defaults on purpose: a body written against the old
-	// field names carries its connection modes, FakeTLS domain and device cap on its
-	// CLIENTS, and filling the inbound-level defaults over that would both lose them and
-	// make the blob look already-migrated to the startup lift.
-	if MtprotoSettingsLifter != nil {
-		inbound.Settings = MtprotoSettingsLifter(inbound.Protocol, inbound.Settings)
-	}
 
 	filled, err := FillSettingsDefaults(inbound.Protocol, inbound.Settings)
 	if err != nil {
@@ -621,20 +593,6 @@ func NormalizeInboundSettings(inbound *model.Inbound) error {
 	}
 	return ValidateSettings(inbound.Protocol, inbound.Settings)
 }
-
-// MtprotoSettingsLifter rewrites a PRE-MOVE mtproto settings blob (policy on the
-// clients) into the current inbound-level shape, before defaults are filled.
-//
-// The implementation (vpn-ui web/service/mtproto.go's liftMtprotoSettingsBlob and
-// its resolveMtprotoPolicy / deriveMtprotoPolicy machinery) lives in the mtproto
-// package — it needs vpnrange's effective-user-limit math, and vpnrange imports
-// this package, so defaults cannot host it without an import cycle. The mtproto
-// package registers it from init(), exactly like the validator hook below.
-//
-// A nil lifter is the pass-through the foundation wave shipped: pre-move mtproto
-// bodies are simply not lifted (only reachable in builds that do not import the
-// mtproto package at all).
-var MtprotoSettingsLifter func(protocol model.Protocol, settings string) string
 
 // ValidateSettings is the per-protocol settings validator hook, called at the end of
 // NormalizeInboundSettings.

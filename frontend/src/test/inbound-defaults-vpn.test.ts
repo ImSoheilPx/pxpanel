@@ -22,17 +22,6 @@ describe('createDefaultVpnProtocolSettings', () => {
     expect(s.externalProxy).toBe(false);
   });
 
-  it('seeds mtproto-c with FakeTLS on and the sponsored section off', () => {
-    const s = createDefaultVpnProtocolSettings('mtproto-c') as Record<string, unknown>;
-    expect(s.modeTls).toBe(true);
-    expect(s.modeClassic).toBe(false);
-    expect(s.modeSecure).toBe(false);
-    expect(s.tlsDomain).toBe('www.cloudflare.com');
-    expect(s.adtagEnable).toBe(false);
-    expect(s.adtag).toBe('');
-    expect(s.userLimit).toBe(0);
-  });
-
   it('seeds mtproto-web with the engine defaults and a fresh plain secret', () => {
     const s = createDefaultVpnProtocolSettings('mtproto-web') as Record<string, unknown>;
     expect(s.port).toBe(0); // mirrors the inbound's listen port

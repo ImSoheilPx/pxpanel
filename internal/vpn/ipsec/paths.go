@@ -5,7 +5,7 @@
 // embedded.
 //
 // Provenance: ported from vpn-ui web/service/charon.go + ipsec_bundle.go
-// (Sir-MmD/vpn-ui, a 3x-ui v2.9.3 fork), verbatim where possible, with the
+// (Sir-MmD/vpn-ui, a v2.9.3 panel fork), verbatim where possible, with the
 // following mechanical adaptations:
 //
 //   - vpn-ui's backend.* bundle reads go through procmgr.Bundles() (the

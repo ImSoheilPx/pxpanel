@@ -16,7 +16,7 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/defaults"
 )
 
-// MtprotoSystemAccount is the socks identity telemt falls back to for its own
+// MtprotoSystemAccount is the socks identity the mtg sidecar falls back to for its own
 // account-less connections (startup DC probes). It is deliberately not a valid
 // email, so it cannot be shadowed by a real account and never matches an
 // operator's per-client routing rule; that traffic takes the default outbound.
@@ -60,9 +60,7 @@ func RelayAccountsFor(protocol string, inbound *model.Inbound) ([]SocksAccount, 
 		return nil, false
 	}
 	switch protocol {
-	case string(defaults.ProtoMTProto), string(defaults.ProtoMTProtoC):
-		// mtproto-c is the SAME telemt settings shape under its own protocol
-		// string, so one account body serves both planes.
+	case string(defaults.ProtoMTProto):
 		return defaultMtprotoAccounts(inbound.Settings)
 	case string(defaults.ProtoSSH):
 		return defaultSshAccounts(inbound.Settings)
@@ -72,9 +70,9 @@ func RelayAccountsFor(protocol string, inbound *model.Inbound) ([]SocksAccount, 
 }
 
 // defaultMtprotoAccounts ports MtprotoService.GetSocksConfig's account body:
-// the system account (telemt's own DC-reachability probes carry no account and
+// the system account (the sidecar's own DC-reachability probes carry no account and
 // fall back to the upstream's configured username, so that identity needs an
-// account too or the probes fail the handshake and telemt reports every DC
+// account too or the probes fail the handshake and the sidecar reports every DC
 // unreachable), then every active client.
 //
 // routed mirrors usingRouting: adtag forces direct egress, because the
@@ -96,14 +94,14 @@ func defaultMtprotoAccounts(settingsJSON string) ([]SocksAccount, bool) {
 	// anyAdtag: Any, not each. The FIELD is per-account but its EFFECT is a
 	// process-wide switch (use_middle_proxy): tagging ONE account takes Xray
 	// routing away from every account on the inbound. Telegram's design, not a
-	// telemt gap.
+	// sidecar gap.
 	for _, c := range settings.Clients {
 		if c.AdtagEnable && strings.TrimSpace(c.Adtag) != "" {
 			return nil, false
 		}
 	}
 
-	// activeClients: usable as telemt accounts, in a stable order so the
+	// activeClients: usable as sidecar accounts, in a stable order so the
 	// rendered config is byte-identical when nothing changed (which keeps the
 	// config watcher from reloading on every regeneration). NOTE: vpn-ui does
 	// NOT filter on enable here — ported as-is; the enable state is enforced by

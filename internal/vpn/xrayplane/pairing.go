@@ -41,14 +41,14 @@ func IsVpnProtocol(p model.Protocol) bool {
 }
 
 // IsRelayProtocol reports whether p is a relay: it terminates its own protocol
-// outside Xray (telemt for mtproto, the in-binary gateway for ssh) and reaches
+// outside Xray (the mtg sidecar for mtproto, the in-binary gateway for ssh) and reaches
 // Xray through a PAIRED socks inbound the panel builds separately
 // (GetSocksConfig), sharing this inbound's tag. mtproto-web is the same class
 // of non-Xray in-binary listener minus the pairing — its streams dial the
 // mtproto backend directly, so the Xray-native render path must skip it too.
 // (vpn-ui web/service/inbound.go isRelayProtocol.)
 func IsRelayProtocol(p model.Protocol) bool {
-	return p == defaults.ProtoMTProto || p == defaults.ProtoMTProtoC ||
+	return p == defaults.ProtoMTProto ||
 		p == defaults.ProtoSSH || p == defaults.ProtoMTProtoWeb
 }
 
@@ -118,8 +118,8 @@ func buildSocksConfig(inbound *model.Inbound, accounts []SocksAccount, udp bool,
 	}
 }
 
-// MtprotoSocksConfig builds the loopback socks inbound that telemt egresses
-// through. It carries inbound.Tag, so an operator's Xray routing rules target
+// MtprotoSocksConfig builds the loopback socks inbound that the mtg sidecar
+// egresses through. It carries inbound.Tag, so an operator's Xray routing rules target
 // this MTProto inbound exactly like any other. Nil accounts means "no routing":
 // adtag (middle-proxy) mode must reach Telegram directly and gets NO socks
 // inbound — the provider (RelayAccountsFor) reports that, not this builder.
@@ -131,8 +131,8 @@ func buildSocksConfig(inbound *model.Inbound, accounts []SocksAccount, udp bool,
 // It also carries PER-CLIENT identity. Every other VPN protocol gives each
 // device a tunnel IP and routes it with a source-IP rule; a relay has no such
 // IP, so the account rides the one channel a socks hop has: the RFC1929
-// username. telemt presents the authenticated account there
-// (upstreams.socks_user_from_account), Xray copies it to inbound.User.Email,
+// username. The sidecar presents the authenticated account there,
+// Xray copies it to inbound.User.Email,
 // and routing rules matching `user` resolve per client: same operator-facing
 // behaviour, different carrier.
 //
@@ -163,11 +163,7 @@ func RelaySocksConfig(inbound *model.Inbound) *xray.InboundConfig {
 		return nil
 	}
 	switch inbound.Protocol {
-	case defaults.ProtoMTProto, defaults.ProtoMTProtoC:
-		// Both mtproto planes share the telemt socks shape (mtproto-c IS the
-		// telemt plane under its own protocol string; plain mtproto rows are
-		// filtered out before InjectPairedInbounds by the caller, so this arm
-		// only ever sees mtproto-c rows in practice).
+	case defaults.ProtoMTProto:
 		return MtprotoSocksConfig(inbound, accounts)
 	case defaults.ProtoSSH:
 		return SshSocksConfig(inbound, accounts)
@@ -181,7 +177,7 @@ func RelaySocksConfig(inbound *model.Inbound) *xray.InboundConfig {
 // socks for each relay (mtproto per inbound; ssh with UDP ASSOCIATE).
 //
 // This is the vpn-ui pairing half of GetXrayConfig (web/service/xray.go): the
-// caller renders the Xray-native inbounds (the 3x-ui lineage path), then calls
+// caller renders the Xray-native inbounds (the upstream lineage path), then calls
 // this with the full inbound list, then calls TranslateVpnRoutingRules LAST.
 //
 // Omitting a protocol here is not a no-op: its raw settings would be handed to
@@ -198,7 +194,7 @@ func InjectPairedInbounds(cfg *xray.Config, inbounds []*model.Inbound) {
 		case IsVpnProtocol(inbound.Protocol):
 			dokodemoConfig := GetDokodemoConfig(inbound)
 			cfg.InboundConfigs = append(cfg.InboundConfigs, *dokodemoConfig)
-		case inbound.Protocol == defaults.ProtoMTProto, inbound.Protocol == defaults.ProtoMTProtoC, inbound.Protocol == defaults.ProtoSSH:
+		case inbound.Protocol == defaults.ProtoMTProto, inbound.Protocol == defaults.ProtoSSH:
 			// The loopback socks inbound each relay egresses through. Carries
 			// inbound.Tag, so operator routing rules target the relay like any
 			// other inbound. Nil for an adtag-mode mtproto inbound (middle-proxy

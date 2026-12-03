@@ -17,8 +17,8 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/config"
 	"github.com/ImSoheilPx/pxpanel/internal/database/model"
 	"github.com/ImSoheilPx/pxpanel/internal/logger"
+	"github.com/ImSoheilPx/pxpanel/internal/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn"
-	"github.com/ImSoheilPx/pxpanel/internal/vpn/defaults"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ikev2"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ipsec"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/pkgmgr"
@@ -27,7 +27,6 @@ import (
 	awgsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/awg"
 	gresvc "github.com/ImSoheilPx/pxpanel/internal/vpn/gre"
 	l2tpsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/l2tp"
-	mtpsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/mtproto"
 	mtwebsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/mtprotoweb"
 	ocsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/ocserv"
 	ovpnsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/openvpn"
@@ -78,15 +77,15 @@ type SystemStatus struct {
 
 // Proc-name mirrors: the per-inbound procMgr child-name shapes the protocol
 // packages keep unexported (openvpn.ovpnProcName / ocserv.ocservProcName /
-// sstp.sstpProcName / mtproto.mtprotoProcName; ikev2ProcName is ipsec's and
-// ikev2's shared const, value "ikev2"). Only the PREFIXES and the charon key
-// are needed here — status and logs never address one inbound. Keep
-// byte-identical to the protocol packages' shapes.
+// sstp.sstpProcName; ikev2ProcName is ipsec's and ikev2's shared const, value
+// "ikev2"). Only the PREFIXES and the charon key are needed here — status and
+// logs never address one inbound. Keep byte-identical to the protocol packages'
+// shapes. (The mtg sidecar is not a procMgr child at all: the internal/mtproto
+// manager supervises its processes directly.)
 const (
 	ovpnProcPrefix     = "openvpn-server-"
 	ocservProcPrefix   = "ocserv-server-"
 	sstpProcPrefix     = "sstp-server-"
-	mtprotoProcPrefix  = "mtproto-server-"
 	ikev2ProcName      = "ikev2"
 	ipsecBundledProcNm = "ipsec" // pkgmgr.ipsecProcName: the bundled-pluto child
 )
@@ -107,6 +106,12 @@ var (
 	XrayResult func() string
 	// XrayStop stops the core process (StopCore("xray")).
 	XrayStop func() error
+	// MtprotoReconcile drives the mtg sidecar manager (internal/mtproto) to the
+	// desired set computed web-side (InboundService.DesiredMtprotoInstances).
+	// The vpn tree cannot import the web service, so the web wave wires this at
+	// start-up alongside the Xray seams; unwired, RestartCore("mtproto") fails
+	// with a "not wired" error rather than pretending to have restarted.
+	MtprotoReconcile func() error
 )
 
 // CoreService aggregates status and provisioning across all backend cores.
@@ -122,7 +127,6 @@ type CoreService struct {
 	wgc        wgcsvc.WgcService
 	awg        awgsvc.AwgService
 	gre        gresvc.GreService
-	mtproto    mtpsvc.MtprotoService
 	ssh        sshsvc.SshService
 	mtprotoWeb mtwebsvc.MtprotoWebService
 }
@@ -330,7 +334,6 @@ func (s *CoreService) GetCoresStatus() []CoreStatus {
 		s.awgStatus(),
 		s.greStatus(),
 		s.mtprotoStatus(),
-		s.mtprotoCStatus(),
 		s.sshStatus(),
 		s.mtprotoWebStatus(),
 		s.radiusStatus(),
@@ -738,48 +741,60 @@ func (s *CoreService) awgStatus() CoreStatus {
 	return cs
 }
 
-// mtprotoStatus reports the MTProto Proxy core. Unlike the tunnel protocols there
-// is no kernel module or interface to probe: telemt is a plain userspace relay, so
-// availability is just "is the bundled binary present" and liveness is "is any
-// per-inbound child running".
+// countMtprotoInbounds counts stored mtproto inbounds. enabledOnly scopes the
+// count to serving inbounds (the status card reads "idle" when nothing is
+// enabled); the catalog's uninstall-block count wants every row, so a live-but-
+// disabled inbound still blocks removing the core.
+func countMtprotoInbounds(enabledOnly bool) (int64, error) {
+	db := vpn.DB()
+	if db == nil {
+		return 0, nil
+	}
+	q := db.Model(&model.Inbound{}).Where("protocol = ?", model.MTProto)
+	if enabledOnly {
+		q = q.Where("enable = ?", true)
+	}
+	var n int64
+	err := q.Count(&n).Error
+	return n, err
+}
+
+// mtprotoStatus reports the MTProto Proxy core (the mtg sidecar plane,
+// internal/mtproto). Unlike the tunnel protocols there is no kernel module or
+// interface to probe: mtg is a plain userspace relay, so availability is just
+// "is the bundled binary present" and liveness is "is any sidecar process
+// running" (the manager supervises the mtg children itself — they are not
+// procMgr children, so the liveness check is the manager's, not a prefix scan).
 func (s *CoreService) mtprotoStatus() CoreStatus {
 	cs := CoreStatus{Name: "mtproto"}
-	inbounds, _ := s.mtproto.GetMtprotoInbounds()
-	cs.Inbounds = len(inbounds)
-	if !s.mtproto.Available() {
+	if _, err := os.Stat(mtproto.GetBinaryPath()); err != nil {
+		// The inbound count is still reported (it comes from the DB, not the
+		// binary), but the card reads not-installed without the binary.
+		if n, err := countMtprotoInbounds(true); err == nil {
+			cs.Inbounds = int(n)
+		}
 		cs.State = CoreNotInstalled
-		cs.Detail = "telemt binary not bundled for this architecture"
+		cs.Detail = "mtg binary not bundled for this architecture"
 		return cs
 	}
-	cs.Version = daemonVersion("telemt")
+	if n, err := countMtprotoInbounds(true); err == nil {
+		cs.Inbounds = int(n)
+	}
+	if v := daemonVersion("mtg"); v != "" {
+		cs.Version = v
+	} else {
+		// The mtg binary answers no --version probe through the bundle seams
+		// (its name carries the OS/arch suffix), so the panel's own version is
+		// the honest fallback.
+		cs.Version = config.GetPanelVersion()
+	}
 	switch {
 	case cs.Inbounds == 0:
 		cs.State = CoreIdle
-	case procmgr.GetProcManager().AnyRunningWithPrefix(mtprotoProcPrefix):
+	case mtproto.GetManager().HasRunning():
 		cs.State = CoreRunning
 	default:
 		cs.State = CoreStopped
-	}
-	return cs
-}
-
-// mtprotoCStatus reports the MTProto-C (telemt) core. Both mtproto planes share
-// one daemon binary and one supervision prefix, so this row is the mtproto
-// status scoped to the mtproto-c inbounds: same availability probe, same
-// liveness signal, own inbound count.
-func (s *CoreService) mtprotoCStatus() CoreStatus {
-	cs := s.mtprotoStatus()
-	cs.Name = "mtproto-c"
-	inbounds, _ := s.mtproto.GetMtprotoInbounds()
-	n := 0
-	for _, in := range inbounds {
-		if in.Protocol == defaults.ProtoMTProtoC {
-			n++
-		}
-	}
-	cs.Inbounds = n
-	if n == 0 {
-		cs.State = CoreIdle
 	}
 	return cs
 }
@@ -1165,15 +1180,8 @@ func (s *CoreService) inboundCountsByCore() map[string]int {
 	add("awg", len(awg), err)
 	gre, err := s.gre.GetGreInbounds()
 	add("gre", len(gre), err)
-	mt, err := s.mtproto.GetMtprotoInbounds()
-	add("mtproto", len(mt), err)
-	mtc := 0
-	for _, in := range mt {
-		if in.Protocol == defaults.ProtoMTProtoC {
-			mtc++
-		}
-	}
-	add("mtproto-c", mtc, err)
+	mt, mtErr := countMtprotoInbounds(false)
+	add("mtproto", int(mt), mtErr)
 	ssh, err := s.ssh.GetSshInbounds()
 	add("ssh", len(ssh), err)
 	mtweb, err := s.mtprotoWeb.GetMtprotoWebInbounds()

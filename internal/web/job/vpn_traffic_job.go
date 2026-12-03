@@ -15,11 +15,8 @@ package job
 //   - the SSH relay's own byte counters (userspace relay, no tunnel IP);
 //   - the level-triggered KillDisabledSessions sweep.
 //
-// The telemt mtproto relay's CollectTraffic/KillDisabledSessions are
-// deliberately NOT called here: this panel's plain mtproto plane is the v3 mtg
-// sidecar (internal/mtproto + mtproto_job), and the vpn-ui telemt stack
-// (mtproto-c) is driven by the SAME service methods keyed off the mtproto-c
-// rows — wired through the controller hooks and this job's mtproto arm below.
+// The plain mtproto plane is NOT collected here either: it is the v3 mtg
+// sidecar, driven by internal/mtproto + the dedicated mtproto_job.
 
 import (
 	"github.com/ImSoheilPx/pxpanel/internal/database/model"
@@ -31,7 +28,6 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/gre"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ikev2"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/l2tp"
-	mtpsvc "github.com/ImSoheilPx/pxpanel/internal/vpn/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/nftables"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ocserv"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/openvpn"
@@ -65,8 +61,6 @@ type VpnTrafficJob struct {
 	openvpn openvpn.OpenVpnService
 	ocserv  ocserv.OcservService
 	sstp    sstp.SstpService
-
-	mtproto mtpsvc.MtprotoService
 
 	nft nftables.Service
 }
@@ -173,12 +167,6 @@ func (j *VpnTrafficJob) Run() {
 	// io.Copy tallies); records arrive already stamped with their inbound.
 	clientTraffics = append(clientTraffics, j.ssh.CollectTraffic()...)
 
-	// The telemt relay keeps ITS own per-account counters too (the loopback
-	// Prometheus scrape): the nft per-IP path cannot see it (no per-client IP)
-	// and would fail silently. mtproto-c rows only — the plain mtproto rows
-	// belong to the v3 mtg sidecar (internal/mtproto + mtproto_job).
-	clientTraffics = append(clientTraffics, j.mtproto.CollectTraffic()...)
-
 	// Level-triggered enforcement: disconnect any STILL-connected client that is
 	// no longer allowed (quota/expiry hit, or disabled in settings). The
 	// edge-triggered paths only fire on the exact tick a quota is first crossed;
@@ -190,10 +178,6 @@ func (j *VpnTrafficJob) Run() {
 	j.sstp.KillDisabledSessions()
 	j.ikev2.KillDisabledSessions()
 	j.ssh.KillDisabledSessions()
-	// telemt's kill sweep is a config re-render: [access.user_enabled] is
-	// re-derived from client_traffics and the hot-reload watcher drops the
-	// cancelled accounts' live sessions (no daemon restart).
-	j.mtproto.KillDisabledSessions()
 
 	if len(clientTraffics) == 0 {
 		return

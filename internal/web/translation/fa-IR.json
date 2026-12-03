@@ -147,7 +147,6 @@
         "awg": "آمنزیا WG",
         "gre": "GRE",
         "ssh": "SSH",
-        "mtproto-c": "MTProto-C",
         "mtproto-web": "MTProto-Web"
       },
       "deleteConfirm": "اینباند «{name}» حذف شود؟",
@@ -428,7 +427,6 @@
         "xray": "ایکس‌ری",
         "radius": "شعاع (RADIUS)",
         "ipsec": "آی‌پسک (charon)",
-        "mtproto-c": "ام‌تی‌پروتو-C (telemt)",
         "mtproto-web": "ام‌تی‌پروتو-وب"
       },
       "detail": "جزئیات",

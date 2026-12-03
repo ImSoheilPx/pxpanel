@@ -21,7 +21,7 @@ export default function MtprotoFields() {
         tooltip={t('pages.vpnProtocols.fields.adtagEnableHint')}
         valueProp="checked"
         onAfterChange={(value) => {
-          // Same contract as the mtproto-c section ("empty when disabled"):
+          // Same "empty when disabled" contract as the vpn protocol fields:
           // switching the section off drops the tag, so the stored blob never
           // keeps a tag the switch says is off.
           if (value) return;

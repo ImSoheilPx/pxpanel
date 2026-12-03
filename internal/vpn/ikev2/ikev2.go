@@ -1,7 +1,7 @@
 // Package ikev2 is vpn-ui's strongSwan (charon) IKEv2/IPsec service
 // (web/service/ikev2.go + the shared-charon lifecycle of web/service/charon.go)
 // ported verbatim into pxpanel, module import rewritten
-// mhsanaei/3x-ui/v2 → ImSoheilPx/pxpanel and the web/service cross-calls
+// the source fork → ImSoheilPx/pxpanel and the web/service cross-calls
 // re-pointed at the internal/vpn foundation seams:
 //
 //	database.GetDB()          → vpn.DB() (injected handle, cgo-free)

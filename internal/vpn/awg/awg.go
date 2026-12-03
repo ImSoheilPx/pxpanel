@@ -1,6 +1,6 @@
 // Package awg is vpn-ui's AmneziaWG service (web/service/awg.go +
 // amneziawg_dkms.go + the vendored awgsrc kernel-module tree) ported verbatim
-// into pxpanel, module import rewritten mhsanaei/3x-ui/v2 → ImSoheilPx/pxpanel
+// into pxpanel, module import rewritten from the source fork → ImSoheilPx/pxpanel
 // and the web/service cross-calls re-pointed at the internal/vpn foundation
 // seams (see wgc's package doc for the shared table; the awg-specific ones):
 //

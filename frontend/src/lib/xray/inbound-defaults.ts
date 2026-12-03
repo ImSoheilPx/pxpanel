@@ -403,20 +403,6 @@ export function createDefaultSshInboundSettings(): Record<string, unknown> {
   };
 }
 
-export function createDefaultMtprotoCInboundSettings(): Record<string, unknown> {
-  return {
-    // FakeTLS ("ee" prefix) is the modern default for freshly minted secrets;
-    // classic/secure stay off unless the operator opts in.
-    modeClassic: false,
-    modeSecure: false,
-    modeTls: true,
-    tlsDomain: 'www.cloudflare.com',
-    adtagEnable: false,
-    adtag: '',
-    userLimit: 0,
-  };
-}
-
 export function createDefaultMtprotoWebInboundSettings(): Record<string, unknown> {
   return {
     // 0 mirrors the inbound's listen port in the share link; the host falls
@@ -445,8 +431,6 @@ export function createDefaultVpnProtocolSettings(protocol: string): Record<strin
   switch (protocol) {
     case 'ssh':
       return createDefaultSshInboundSettings();
-    case 'mtproto-c':
-      return createDefaultMtprotoCInboundSettings();
     case 'mtproto-web':
       return createDefaultMtprotoWebInboundSettings();
     default:

@@ -219,13 +219,13 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 			continue
 		}
 		// The nine VPN tunnel protocols (vpn-ui lineage), the SSH relay and the
-		// telemt mtproto relay (mtproto-c) are paired inbounds, not native
+		// mtproto relay are paired inbounds, not native
 		// ones: their raw settings handed to Xray as an inbound of protocol
 		// "l2tp" would make the core reject the WHOLE config and take every
 		// other inbound down with it. Their Xray half is injected after the
 		// native render (InjectPairedInbounds below), which is exactly why this
 		// skip exists — vpn-ui GetXrayConfig's same branch. (The plain mtproto
-		// string is this panel's 3x-ui mtg sidecar plane and never reaches
+		// string is this panel's mtg sidecar plane and never reaches
 		// here as a native row either — it is filtered by model.MTProto above.)
 		if xrayplane.IsVpnProtocol(inbound.Protocol) || xrayplane.IsRelayProtocol(inbound.Protocol) {
 			continue

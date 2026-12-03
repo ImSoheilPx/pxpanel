@@ -3745,7 +3745,6 @@
               "awg",
               "gre",
               "ssh",
-              "mtproto-c",
               "mtproto-web"
             ],
             "example": "vless",

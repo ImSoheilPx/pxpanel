@@ -304,9 +304,9 @@ export const PoolBlockSchema = loose.extend({
 export type PoolBlock = z.infer<typeof PoolBlockSchema>;
 
 // The VPN protocol family this panel's vpn surface serves. The plain mtproto
-// key is deliberately absent: this panel's legacy mtproto plane is the v3 mtg
-// sidecar, while the vpn-ui telemt stack is exposed as mtproto-c and the new
-// Telegram WEB-proxy relay (v1.0.22) as mtproto-web.
+// key is deliberately absent: this panel's mtproto plane is the mtg sidecar
+// (seeded outside this family), alongside the Telegram WEB-proxy relay
+// (mtproto-web).
 export const VPN_PROTOCOLS = [
   'l2tp',
   'pptp',
@@ -318,7 +318,6 @@ export const VPN_PROTOCOLS = [
   'awg',
   'gre',
   'ssh',
-  'mtproto-c',
   'mtproto-web',
 ] as const;
 

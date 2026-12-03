@@ -1,5 +1,5 @@
 // Adapter seams: the touchpoints where the vpn-ui accounts layer reached into
-// 3x-ui's web/service (InboundService, AdminService, ResellerService,
+// The upstream panel's web/service (InboundService, AdminService, ResellerService,
 // SettingService) or expects User role columns pxpanel does not have yet.
 //
 // Nothing here imports the target's web/service — that is the import-cycle

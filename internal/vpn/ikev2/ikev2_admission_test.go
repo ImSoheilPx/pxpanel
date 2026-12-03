@@ -1,7 +1,7 @@
 package ikev2
 
 // PORT: vpn-ui web/service/ikev2_admission_test.go, import rewritten
-// mhsanaei/3x-ui/v2 → ImSoheilPx/pxpanel.
+// the source fork → ImSoheilPx/pxpanel.
 
 import (
 	"testing"

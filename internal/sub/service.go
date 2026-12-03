@@ -27,7 +27,6 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/util/maskcompat"
 	"github.com/ImSoheilPx/pxpanel/internal/util/random"
 	wgutil "github.com/ImSoheilPx/pxpanel/internal/util/wireguard"
-	"github.com/ImSoheilPx/pxpanel/internal/vpn/defaults"
 	"github.com/ImSoheilPx/pxpanel/internal/web/service"
 	"github.com/ImSoheilPx/pxpanel/internal/xray"
 )
@@ -865,7 +864,7 @@ func (s *SubService) loadInboundsBySubId(subId string) ([]*model.Inbound, error)
 		JOIN client_inbounds ON client_inbounds.inbound_id = inbounds.id
 		JOIN clients ON clients.id = client_inbounds.client_id
 		WHERE
-			inbounds.protocol in ('vmess','vless','trojan','shadowsocks','hysteria','wireguard','amneziawg','mtproto','mtproto-c','tuic','masque')
+			inbounds.protocol in ('vmess','vless','trojan','shadowsocks','hysteria','wireguard','amneziawg','mtproto','tuic','masque')
 			AND clients.sub_id = ? AND inbounds.enable = ?
 	)`, subId, true).Order("sub_sort_index ASC").Order("id ASC")
 	if cached {
@@ -1036,7 +1035,7 @@ func (s *SubService) GetLink(inbound *model.Inbound, email string) string {
 		return s.genShadowsocksLink(inbound, email)
 	case "hysteria":
 		return s.genHysteriaLink(inbound, email)
-	case "mtproto", "mtproto-c":
+	case "mtproto":
 		return s.genMtprotoLink(inbound, email)
 	case "wireguard":
 		return s.genWireguardLink(inbound, email)
@@ -1307,116 +1306,32 @@ func (s *SubService) genAmneziaWGLink(inbound *model.Inbound, email string) stri
 }
 
 // genMtprotoLink builds one Telegram link per advertised endpoint with the
-// client's FakeTLS secret. It omits remarks because lenient parsers fold a
-// fragment into the last query value.
-//
-// The two mtproto planes store their client secrets differently, and the link
-// MUST match the transport the serving core accepts:
-//   - plain mtproto (the mtg sidecar): the stored secret is already the full
-//     ee-prefixed + domain FakeTLS blob, so it rides verbatim.
-//   - mtproto-c (telemt): the stored secret is BARE 32-hex. The link is then
-//     derived from the client's transport modes — ee+domain for FakeTLS,
-//     dd for secure, bare for classic — emitting one link per enabled mode.
-//     A bare link against a classic-disabled core is refused as an unknown
-//     transport, which is exactly the "proxy won't connect" report.
+// client's FakeTLS secret. The stored secret is already the full ee-prefixed
+// + domain FakeTLS blob the serving mtg sidecar accepts, so it rides verbatim.
+// It omits remarks because lenient parsers fold a fragment into the last query
+// value.
 func (s *SubService) genMtprotoLink(inbound *model.Inbound, email string) string {
-	if inbound.Protocol != model.MTProto && inbound.Protocol != defaults.ProtoMTProtoC {
+	if inbound.Protocol != model.MTProto {
 		return ""
 	}
 	resolved, ok := s.clientForLink(inbound, email)
 	if !ok || resolved.Secret == "" {
 		return ""
 	}
-	secrets := []string{resolved.Secret}
-	if inbound.Protocol == defaults.ProtoMTProtoC {
-		secrets = mtprotoCSecretVariants(inbound, email, resolved.Secret)
-		if len(secrets) == 0 {
-			return ""
-		}
-	}
 	endpoints := s.advertisedEndpoints(inbound)
-	links := make([]string, 0, len(endpoints)*len(secrets))
+	links := make([]string, 0, len(endpoints))
 	for _, endpoint := range endpoints {
-		for _, secret := range secrets {
-			link := buildLinkWithParams("tg://proxy", map[string]string{
-				"server": endpoint.Address,
-				"port":   fmt.Sprintf("%d", endpoint.Port),
-				"secret": secret,
-			}, "")
-			if s.linkRemarks != nil {
-				s.linkRemarks[link] = s.endpointRemark(inbound, email, endpoint.ep, "")
-			}
-			links = append(links, link)
+		link := buildLinkWithParams("tg://proxy", map[string]string{
+			"server": endpoint.Address,
+			"port":   fmt.Sprintf("%d", endpoint.Port),
+			"secret": resolved.Secret,
+		}, "")
+		if s.linkRemarks != nil {
+			s.linkRemarks[link] = s.endpointRemark(inbound, email, endpoint.ep, "")
 		}
+		links = append(links, link)
 	}
 	return strings.Join(links, "\n")
-}
-
-// mtprotoCSecretVariants derives the tg:// link secret(s) for one mtproto-c
-// client from its transport modes. FakeTLS wins when both it and secure are
-// enabled (it is the modern default and what telemt prints first); a client
-// with no usable mode falls back to the bare secret, which the core accepts
-// only in classic mode.
-func mtprotoCSecretVariants(inbound *model.Inbound, email, bare string) []string {
-	settings := struct {
-		TlsDomain string `json:"tlsDomain"`
-		Clients   []struct {
-			Email       string `json:"email"`
-			ModeClassic bool   `json:"modeClassic"`
-			ModeSecure  bool   `json:"modeSecure"`
-			ModeTls     bool   `json:"modeTls"`
-			TlsDomain   string `json:"tlsDomain"`
-		} `json:"clients"`
-	}{}
-	if err := json.Unmarshal([]byte(inbound.Settings), &settings); err != nil {
-		return []string{bare}
-	}
-	domain := settings.TlsDomain
-	if domain == "" {
-		domain = "www.cloudflare.com"
-	}
-	var client *struct {
-		Email       string `json:"email"`
-		ModeClassic bool   `json:"modeClassic"`
-		ModeSecure  bool   `json:"modeSecure"`
-		ModeTls     bool   `json:"modeTls"`
-		TlsDomain   string `json:"tlsDomain"`
-	}
-	for i := range settings.Clients {
-		if settings.Clients[i].Email == email {
-			client = &settings.Clients[i]
-			break
-		}
-	}
-	if client == nil {
-		return []string{bare}
-	}
-	variants := make([]string, 0, 2)
-	if client.ModeTls {
-		clientDomain := client.TlsDomain
-		if clientDomain == "" {
-			clientDomain = domain
-		}
-		variants = append(variants, "ee"+bare+hexLower(clientDomain))
-	}
-	if client.ModeSecure {
-		variants = append(variants, "dd"+bare)
-	}
-	if len(variants) == 0 || client.ModeClassic {
-		variants = append(variants, bare)
-	}
-	return variants
-}
-
-// hexLower is strings.ToLower(hex.EncodeToString(...)) without the import churn
-// at this call site.
-func hexLower(s string) string {
-	const hexDigits = "0123456789abcdef"
-	out := make([]byte, 0, len(s)*2)
-	for i := 0; i < len(s); i++ {
-		out = append(out, hexDigits[s[i]>>4], hexDigits[s[i]&0x0f])
-	}
-	return string(out)
 }
 
 // Protocol link generators are intentionally ordered as:

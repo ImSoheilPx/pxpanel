@@ -576,8 +576,7 @@ func migrateDb() {
 	}
 	fmt.Println("Start migrating database...")
 	inboundService.MigrateDB()
-	// Legacy VPN settings lift (vpn-ui MigrateDB's tail): move an mtproto
-	// inbound's client-level policy onto the inbound and fill each protocol's
+	// Legacy VPN settings lift (vpn-ui MigrateDB's tail): fill each protocol's
 	// missing settings keys, for databases that arrive already old (restored
 	// backup, imported foreign DB) and would otherwise stay that way until the
 	// panel's next save.

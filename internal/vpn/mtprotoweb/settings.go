@@ -124,29 +124,27 @@ func (s *Settings) EffectiveBackendPort() int {
 }
 
 // resolveDefaultBackendPort reads the panel's own mtproto sidecar port from
-// the DB: the lowest-id enabled plain mtproto inbound, falling back to the
-// telemt plane. 0 means "none configured" — OPEN will fail closed.
+// the DB: the lowest-id enabled plain mtproto inbound. 0 means "none
+// configured" — OPEN will fail closed.
 func resolveDefaultBackendPort() int {
 	db := vpnDB()
 	if db == nil {
 		return 0
 	}
-	for _, protocol := range []model.Protocol{defaults.ProtoMTProto, defaults.ProtoMTProtoC} {
-		var rows []struct {
-			Port   int
-			Enable bool
-		}
-		if err := db.Model(&model.Inbound{}).
-			Select("port", "enable").
-			Where("protocol = ? AND node_id IS NULL", string(protocol)).
-			Order("id ASC").
-			Limit(1).
-			Scan(&rows).Error; err != nil || len(rows) == 0 {
-			continue
-		}
-		if rows[0].Enable && rows[0].Port > 0 {
-			return rows[0].Port
-		}
+	var rows []struct {
+		Port   int
+		Enable bool
+	}
+	if err := db.Model(&model.Inbound{}).
+		Select("port", "enable").
+		Where("protocol = ? AND node_id IS NULL", string(defaults.ProtoMTProto)).
+		Order("id ASC").
+		Limit(1).
+		Scan(&rows).Error; err != nil || len(rows) == 0 {
+		return 0
+	}
+	if rows[0].Enable && rows[0].Port > 0 {
+		return rows[0].Port
 	}
 	return 0
 }

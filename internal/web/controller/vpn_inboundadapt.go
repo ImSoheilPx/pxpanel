@@ -24,10 +24,10 @@ import (
 )
 
 // isVpnSurfaceProtocol reports whether an inbound belongs to the vpn-ui protocol
-// family (the nine tunnel protocols, the SSH relay and the telemt mtproto relay
-// under its mtproto-c string). The plain "mtproto" string is deliberately
-// excluded: this panel's mtproto plane is the v3 sidecar (internal/mtproto), and
-// the vpn-ui telemt stack stays unlinked from those rows.
+// family (the nine tunnel protocols, the SSH relay and the mtproto relay). The
+// plain "mtproto" string is deliberately excluded from the family's daemon
+// reconcile: this panel's mtproto plane is the v3 sidecar (internal/mtproto),
+// whose daemon is supervised by the mtg manager, not by the vpn hooks.
 func isVpnSurfaceProtocol(p model.Protocol) bool {
 	return xrayplane.IsVpnProtocol(p) || xrayplane.IsRelayProtocol(p)
 }
@@ -45,8 +45,9 @@ func vpnAdaptNewInbound(c *gin.Context, inbound *model.Inbound) bool {
 	}
 	// Fill the protocol's settings defaults and validate, in that order: a
 	// caller who omitted a field is judged on the default that will actually be
-	// stored, not on its absence. This is also where the mtproto settings lifter
-	// would run (defaults.NormalizeInboundSettings), were telemt rows in scope.
+	// stored, not on its absence. (The vpn-ui mtproto settings lifter is not
+	// ported: this panel's mtproto plane is the v3 mtg sidecar, whose settings
+	// are normalized by the save paths.)
 	if err := defaults.NormalizeInboundSettings(inbound); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return false

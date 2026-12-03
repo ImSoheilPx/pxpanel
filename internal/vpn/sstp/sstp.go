@@ -1,6 +1,6 @@
 // Package sstp is vpn-ui's Microsoft SSTP (Secure Socket Tunneling Protocol)
 // service (web/service/sstp.go) ported verbatim into pxpanel, module import
-// rewritten mhsanaei/3x-ui/v2 → ImSoheilPx/pxpanel and the web/service
+// rewritten from the source fork → ImSoheilPx/pxpanel and the web/service
 // cross-calls re-pointed at the internal/vpn foundation seams:
 //
 //	database.GetDB()          → vpn.DB() (injected handle, cgo-free)

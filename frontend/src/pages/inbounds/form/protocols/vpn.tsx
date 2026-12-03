@@ -108,18 +108,6 @@ const PROTOCOL_FIELDS: Record<VpnProtocol, FieldDef[]> = {
     { key: 'bannerEnable', kind: 'bool' },
     { key: 'banner', kind: 'text', showWhen: 'bannerEnable' },
   ],
-  'mtproto-c': [
-    { key: 'modeClassic', kind: 'bool' },
-    { key: 'modeSecure', kind: 'bool' },
-    { key: 'modeTls', kind: 'bool' },
-    { key: 'tlsDomain', kind: 'text' },
-    // Sponsored channel: the @MTProxybot ad tag credited to this inbound.
-    // Turning middle-proxy mode on is the BE's call (it follows the tag); the
-    // stored tag is emptied with the switch so a disabled section stays empty.
-    { key: 'adtagEnable', kind: 'bool', clears: ['adtag'] },
-    { key: 'adtag', kind: 'text', showWhen: 'adtagEnable' },
-    { key: 'userLimit', kind: 'number', min: 0 },
-  ],
   'mtproto-web': [
     // Telegram WEB-proxy relay: one profile per inbound, no user accounts. The
     // host/port/secret triple below is exactly what the tg://proxy deep link
@@ -140,7 +128,7 @@ const PROTOCOL_FIELDS: Record<VpnProtocol, FieldDef[]> = {
 
 // Relays without an address plane: no IP ranges to allocate, so the editor is
 // hidden for them like the other clientless sidecars.
-const NO_IP_RANGES: ReadonlySet<VpnProtocol> = new Set(['ssh', 'mtproto-c', 'mtproto-web']);
+const NO_IP_RANGES: ReadonlySet<VpnProtocol> = new Set(['ssh', 'mtproto-web']);
 
 const CERT_PATHS: Partial<Record<VpnProtocol, string>> = {
   openvpn: 'generate-openvpn-certs',
@@ -325,10 +313,6 @@ export default function VpnProtocolFields({ protocol, inboundId }: VpnProtocolFi
             </FormField>
           );
         })}
-
-      {protocol === 'mtproto-c' && Boolean(settingsWatch?.adtagEnable) && (
-        <Alert type="warning" showIcon message={t('pages.vpnProtocols.fields.adtagWarning')} />
-      )}
 
       {certKind && (
         <>

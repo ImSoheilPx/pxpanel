@@ -17,6 +17,7 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/database"
 	"github.com/ImSoheilPx/pxpanel/internal/database/model"
 	"github.com/ImSoheilPx/pxpanel/internal/logger"
+	"github.com/ImSoheilPx/pxpanel/internal/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/util/random"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/awg"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/coresettings"
@@ -25,7 +26,6 @@ import (
 	vpncharon "github.com/ImSoheilPx/pxpanel/internal/vpn/ipsec"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/l2tp"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/manifest"
-	"github.com/ImSoheilPx/pxpanel/internal/vpn/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ocserv"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/openvpn"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/pptp"
@@ -57,7 +57,6 @@ type vpnRuntime struct {
 	wgc     wgc.WgcService
 	awg     awg.AwgService
 	gre     gre.GreService
-	mtproto mtproto.MtprotoService
 	ssh     ssh.SshService
 
 	sshOutbound ssh.SshOutboundService
@@ -169,7 +168,6 @@ func WireVpnStack(restartXray bool) *vpnRuntime {
 	rt.wgc.InitWgc()
 	rt.awg.InitAwg()
 	rt.gre.InitGre()
-	rt.mtproto.InitMtproto()
 	rt.ssh.InitSsh()
 
 	// BEFORE anything dials, which is why it is here and not beside InitVpnOutbound
@@ -240,6 +238,21 @@ func WireVpnRuntimeSeams(xrayService *service.XrayService) {
 	coresettings.XrayErr = xrayService.GetXrayErr
 	coresettings.XrayResult = xrayService.GetXrayResult
 	coresettings.XrayStop = xrayService.StopXray
+
+	// Core Settings' mtproto core seam: the mtg sidecar manager lives in
+	// internal/mtproto, but its desired set is computed web-side
+	// (InboundService.DesiredMtprotoInstances), which the vpn tree cannot import.
+	// Same shape as the Xray seams above: unwired, RestartCore("mtproto") fails
+	// with a "not wired" error instead of pretending to have restarted.
+	coresettings.MtprotoReconcile = func() error {
+		var inboundService service.InboundService
+		desired, err := inboundService.DesiredMtprotoInstances()
+		if err != nil {
+			return err
+		}
+		mtproto.GetManager().Reconcile(desired)
+		return nil
+	}
 
 	// The controller-side restart hook shares the scheduler path: a vpn edit asks
 	// for exactly what the SPA's own edits ask for.

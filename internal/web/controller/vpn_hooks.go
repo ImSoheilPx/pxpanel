@@ -11,12 +11,12 @@ package controller
 
 import (
 	"github.com/ImSoheilPx/pxpanel/internal/logger"
+	"github.com/ImSoheilPx/pxpanel/internal/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/awg"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/coresettings"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/gre"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ikev2"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/l2tp"
-	"github.com/ImSoheilPx/pxpanel/internal/vpn/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/mtprotoweb"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ocserv"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/openvpn"
@@ -26,6 +26,7 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/ssh"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/sstp"
 	"github.com/ImSoheilPx/pxpanel/internal/vpn/wgc"
+	"github.com/ImSoheilPx/pxpanel/internal/web/service"
 )
 
 // vpnHooks bundles the protocol services the vpn controllers drive. Every service
@@ -41,7 +42,6 @@ type vpnHooks struct {
 	wgc        wgc.WgcService
 	awg        awg.AwgService
 	gre        gre.GreService
-	mtproto    mtproto.MtprotoService
 	ssh        ssh.SshService
 	mtprotoWeb mtprotoweb.MtprotoWebService
 }
@@ -256,27 +256,35 @@ func (h *vpnHooks) ikev2Changed(clientOnly bool) {
 func (h *vpnHooks) onMtprotoChanged()       { h.mtprotoChanged(false) }
 func (h *vpnHooks) onMtprotoClientChanged() { h.mtprotoChanged(true) }
 
+// mtprotoReconcile drives the mtg sidecar manager (internal/mtproto) to the
+// desired set derived from the enabled mtproto inbounds: new sidecars start,
+// secret-only changes hot-apply, sidecars whose inbound went away or lost its
+// last usable account stop. The 10s mtproto_job is the periodic backstop.
+func mtprotoReconcile() {
+	var inboundService service.InboundService
+	desired, err := inboundService.DesiredMtprotoInstances()
+	if err != nil {
+		logger.Warning("MTProto: deriving desired sidecars failed:", err)
+		return
+	}
+	mtproto.GetManager().Reconcile(desired)
+}
+
 func (h *vpnHooks) mtprotoChanged(clientOnly bool) {
-	if err := h.mtproto.GenerateAllConfigs(); err != nil {
-		logger.Warning("MTProto: config generation failed:", err)
-	}
-	if !clientOnly {
-		if operatorHold("mtproto") {
-			// shared daemon manually stopped: regenerate configs only
-		} else if err := h.mtproto.RestartServices(); err != nil {
-			logger.Warning("MTProto: service restart failed:", err)
-		}
-	} else if operatorHold("mtproto") {
-		// shared daemon manually stopped: do not ensure-start it
+	// clientOnly does not fork the behaviour any more (the reconcile below covers
+	// both shapes); the parameter is kept so the hook signature matches the rest
+	// of the family.
+	_ = clientOnly
+	if operatorHold("mtproto") {
+		// core manually stopped: do not reconcile the sidecars back up
 	} else {
-		// Client-only changes hot-reload a running telemt via its config watcher, but
-		// when this change produces the inbound's first usable account nothing has
-		// launched the process yet. Start it if down (never supersedes a live one).
-		if err := h.mtproto.EnsureServicesRunning(); err != nil {
-			logger.Warning("MTProto: ensure-running failed:", err)
-		}
+		// Both client-only and inbound-level changes reconcile: the manager
+		// starts a sidecar when the change produced the inbound's first usable
+		// account and hot-applies secret changes without dropping connections.
+		// (There is no separate config-generation step: the manager writes each
+		// sidecar's TOML itself.)
+		mtprotoReconcile()
 	}
-	h.mtproto.KillDisabledSessions()
 	// The paired socks inbound (and thus this inbound's routing tag) is built from
 	// the mtproto settings, so Xray must pick the change up.
 	h.needRestart()
@@ -444,7 +452,7 @@ func (h *vpnHooks) reconcileForInbounds(inboundIds []int, needRestart bool) {
 			h.onAwgClientChanged()
 		case protoGRE:
 			h.onGreClientChanged()
-		case protoMTPROTO, protoMTPROTOC:
+		case protoMTPROTO:
 			h.onMtprotoClientChanged()
 		case protoSSH:
 			h.onSshClientChanged()
@@ -496,7 +504,7 @@ func (h *vpnHooks) reconcileInboundLevel(protocols map[xrayProtocol]bool) {
 			h.onAwgChanged()
 		case protoGRE:
 			h.onGreChanged()
-		case protoMTPROTO, protoMTPROTOC:
+		case protoMTPROTO:
 			h.onMtprotoChanged()
 		case protoSSH:
 			h.onSshChanged()
