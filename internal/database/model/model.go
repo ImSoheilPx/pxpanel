@@ -755,6 +755,28 @@ func EnsureMtprotoFakeTLSSecret(secret, domain string) string {
 
 const defaultMtprotoHealDomain = "www.cloudflare.com"
 
+// SyncMtprotoHealedClientSecrets mirrors the healed FakeTLS secrets from an
+// inbound's settings JSON into the clients-table rows. The share-link builder
+// reads the table, so without this sync a healed inbound keeps emitting the
+// pre-heal (rejected) secret until the client is re-saved.
+func SyncMtprotoHealedClientSecrets(db *gorm.DB, healedSettings string) {
+	var parsed struct {
+		Clients []struct {
+			Email  string `json:"email"`
+			Secret string `json:"secret"`
+		} `json:"clients"`
+	}
+	if err := json.Unmarshal([]byte(healedSettings), &parsed); err != nil {
+		return
+	}
+	for _, c := range parsed.Clients {
+		if c.Email == "" || c.Secret == "" {
+			continue
+		}
+		db.Model(&Client{}).Where("email = ?", c.Email).Update("secret", c.Secret)
+	}
+}
+
 // ValidMtprotoAdTag reports whether a Telegram advertising tag from
 // @MTProxybot is well-formed: exactly 16 bytes as 32 hex characters. mtg
 // refuses to start (or rejects a live update) on a malformed tag, so every

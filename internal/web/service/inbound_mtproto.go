@@ -40,12 +40,18 @@ func (s *InboundService) DesiredMtprotoInstances() ([]mtproto.Instance, error) {
 		// no diagnostic. The healed form is persisted so share links match.
 		if healed, ok := model.HealMtprotoClientSecrets(ib.Settings); ok {
 			ib.Settings = healed
-			if err := database.GetDB().Model(&model.Inbound{}).
+			db := database.GetDB()
+			if err := db.Model(&model.Inbound{}).
 				Where("id = ?", ib.Id).
 				Update("settings", healed).Error; err != nil {
 				// Keep serving with the in-memory healed form even if the
 				// persistence fails; the next tick retries the write.
 				_ = err
+			} else {
+				// The share-link builder reads the clients table, so the
+				// healed secrets must be mirrored there too — otherwise the
+				// panel keeps emitting the pre-heal (rejected) secret.
+				model.SyncMtprotoHealedClientSecrets(db, healed)
 			}
 		}
 		inst, ok := mtproto.InstanceFromInbound(ib)
