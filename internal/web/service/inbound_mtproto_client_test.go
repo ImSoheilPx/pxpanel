@@ -57,10 +57,10 @@ func TestClientCrudMtprotoAppliesImmediately(t *testing.T) {
 			t.Fatalf("DelInboundClientByEmail: %v", err)
 		}
 		cfg := readMtgConfig(t, created.Id)
-		if strings.Contains(cfg, mtprotoTestSecretB) {
+		if strings.Contains(cfg, mtprotoServed(mtprotoTestSecretB)) {
 			t.Fatalf("deleted client must leave the served config:\n%s", cfg)
 		}
-		if !strings.Contains(cfg, mtprotoTestSecretA) {
+		if !strings.Contains(cfg, mtprotoServed(mtprotoTestSecretA)) {
 			t.Fatalf("surviving client must stay served:\n%s", cfg)
 		}
 	})
