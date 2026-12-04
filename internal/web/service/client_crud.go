@@ -541,28 +541,6 @@ func (s *ClientService) fillProtocolDefaultsAgainstExisting(c *model.Client, ib 
 	return nil
 }
 
-// defaultMtprotoDomain is the FakeTLS fronting domain used when an mtproto
-// inbound carries no fakeTlsDomain of its own; it mirrors the frontend default.
-const defaultMtprotoDomain = "www.cloudflare.com"
-
-// mtprotoDomainFromSettings returns the inbound-level FakeTLS domain, falling
-// back to the default when unset, so a generated client secret always fronts a
-// real hostname.
-func mtprotoDomainFromSettings(settings string) string {
-	domain := ""
-	if settings != "" {
-		var m map[string]any
-		if err := json.Unmarshal([]byte(settings), &m); err == nil {
-			domain, _ = m["fakeTlsDomain"].(string)
-		}
-	}
-	domain = strings.TrimSpace(domain)
-	if domain == "" {
-		return defaultMtprotoDomain
-	}
-	return domain
-}
-
 func clientWithInboundFlow(c model.Client, ib *model.Inbound) model.Client {
 	if ib.DisableFlow || !inboundCanEnableTlsFlow(string(ib.Protocol), ib.StreamSettings, ib.Settings) {
 		c.Flow = ""

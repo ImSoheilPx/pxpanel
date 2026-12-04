@@ -202,20 +202,3 @@ func TestAddTrafficFailedSampleIsRetriedOnNextTick(t *testing.T) {
 		t.Fatalf("the retried sample must count its bytes: up = %d, want 7", after.Up)
 	}
 }
-
-// waitTrafficWriterIdle waits until the consumer is parked on its select, so a
-// test can queue work it wants observed in order.
-func waitTrafficWriterIdle(t *testing.T) {
-	t.Helper()
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		twMu.Lock()
-		idle := len(twAdminQueue) == 0 && len(twBgQueue) == 0 && len(twRetryQueue) == 0
-		twMu.Unlock()
-		if idle {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("traffic writer did not go idle")
-}
