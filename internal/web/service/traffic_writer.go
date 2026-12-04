@@ -306,6 +306,17 @@ func submitTrafficWriteSampleBatch(fn func() error) error {
 	return submitTrafficWriteOpts(fn, true, true)
 }
 
+// submitTrafficWriteForCaller is the InboundService's write entry: the
+// background lane always, and the retryable sample lane only when the caller
+// is the traffic poll (whose counter baseline makes a retry the #7230
+// mechanism). Callers that retry on their own must pass retryable=false.
+func (s *InboundService) submitTrafficWriteForCaller(fn func() error, retryable bool) error {
+	if retryable {
+		return submitTrafficWriteSampleBatch(fn)
+	}
+	return submitTrafficWriteLane(fn, true)
+}
+
 func submitTrafficWriteLane(fn func() error, background bool) error {
 	return submitTrafficWriteOpts(fn, background, false)
 }

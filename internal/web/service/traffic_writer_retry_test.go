@@ -170,7 +170,7 @@ func TestAddTrafficFailedSampleIsRetriedOnNextTick(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = callback.Remove(inject) })
 
-	if _, _, err := svc.AddTraffic(
+	if _, _, err := svc.AddTrafficSample(
 		[]*xray.Traffic{{Tag: ib.Tag, IsInbound: true, Up: 7}},
 		[]*xray.ClientTraffic{{Email: clients[0].Email, Up: 7}},
 	); err == nil {

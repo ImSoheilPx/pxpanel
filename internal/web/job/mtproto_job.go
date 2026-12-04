@@ -72,7 +72,7 @@ func (j *MtprotoJob) Run() {
 	}
 
 	if len(traffics) > 0 || len(clientTraffics) > 0 {
-		if _, _, err := j.inboundService.AddTraffic(traffics, clientTraffics); err != nil {
+		if _, _, err := j.inboundService.AddTrafficSample(traffics, clientTraffics); err != nil {
 			logger.Warning("mtproto job: add traffic failed:", err)
 		}
 	}

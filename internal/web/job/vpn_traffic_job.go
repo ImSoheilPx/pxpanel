@@ -189,7 +189,7 @@ func (j *VpnTrafficJob) Run() {
 
 	// Fold into the usual client accounting (client_traffics + the windows).
 	// Same entry the Xray-native half uses; per-email deltas SUM there.
-	if _, _, err := j.inboundService.AddTraffic(nil, clientTraffics); err != nil {
+	if _, _, err := j.inboundService.AddTrafficSample(nil, clientTraffics); err != nil {
 		logger.Warning("vpn traffic: add inbound traffic failed:", err)
 	}
 }

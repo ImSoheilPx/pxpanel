@@ -24,6 +24,32 @@ import (
 // depleted — otherwise the operator's purge deletes it between cycles (#6239).
 const depletedClientsClause = "reset = 0 and reset_day = 0 and reset_weekday = 0 and ((total > 0 and up + down >= total) or (expiry_time > 0 and expiry_time <= ?))"
 
+// AddTrafficSample is the traffic poll's entry: identical to AddTraffic but on
+// the retryable sample lane — the poll advances the Xray counter baseline
+// around this call, so a failed write loses those bytes unless it is retried
+// (#7230). Only the poll may use it: a caller that retries on its own would
+// double-count the batch (TestAddTrafficClientUpdateFailureRollsBackWholeBatch).
+func (s *InboundService) AddTrafficSample(inboundTraffics []*xray.Traffic, clientTraffics []*xray.ClientTraffic) (needRestart bool, clientsDisabled bool, err error) {
+	var disabledNodeIDs []int
+	var remotePlans []trafficInboundUpdatePlan
+	var renewed []string
+	err = s.submitTrafficWriteForCaller(func() error {
+		var inner error
+		needRestart, clientsDisabled, disabledNodeIDs, remotePlans, renewed, inner = s.addTrafficLocked(inboundTraffics, clientTraffics)
+		return inner
+	}, true)
+	if err != nil {
+		return needRestart, clientsDisabled, err
+	}
+	s.resetMtprotoClientQuotas(renewed)
+	// Off the serial writer: a hanging node must not stall traffic accounting.
+	needRestart = s.applyTrafficRemotePlans(remotePlans) || needRestart
+	if len(disabledNodeIDs) > 0 {
+		s.restartRemoteNodesOnDisable(disabledNodeIDs)
+	}
+	return needRestart, clientsDisabled, err
+}
+
 func (s *InboundService) AddTraffic(inboundTraffics []*xray.Traffic, clientTraffics []*xray.ClientTraffic) (needRestart bool, clientsDisabled bool, err error) {
 	var disabledNodeIDs []int
 	var remotePlans []trafficInboundUpdatePlan
@@ -35,11 +61,11 @@ func (s *InboundService) AddTraffic(inboundTraffics []*xray.Traffic, clientTraff
 	// baseline around this call, so ITS requeue is the #7230 mechanism). An
 	// automatic re-apply here would double-count the batch whenever the caller
 	// retries too (TestAddTrafficClientUpdateFailureRollsBackWholeBatch).
-	err = submitTrafficWriteLane(func() error {
+	err = s.submitTrafficWriteForCaller(func() error {
 		var inner error
 		needRestart, clientsDisabled, disabledNodeIDs, remotePlans, renewed, inner = s.addTrafficLocked(inboundTraffics, clientTraffics)
 		return inner
-	}, true)
+	}, false)
 	if err != nil {
 		return needRestart, clientsDisabled, err
 	}
