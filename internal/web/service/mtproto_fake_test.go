@@ -26,6 +26,13 @@ const (
 	mtprotoTestSecretD = "ee303132333435363738393a3b3c3d3e3f6578616d706c652e636f6d"
 )
 
+// mtprotoServed returns the FakeTLS blob the runtime derives for a client
+// secret when the inbound sets no fakeTlsDomain: the middle plus the default
+// fronting host. With the inbound-level domain as the only authority the
+// share link and the served blob always agree.
+func mtprotoServed(secret string) string {
+	return model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(secret), "")
+}
 func seedClientTraffic(t *testing.T, inboundId int, email string, enable bool) {
 	t.Helper()
 	row := xray.ClientTraffic{InboundId: inboundId, Email: email, Enable: enable}

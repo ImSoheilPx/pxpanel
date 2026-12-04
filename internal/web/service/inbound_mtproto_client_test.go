@@ -44,10 +44,10 @@ func TestClientCrudMtprotoAppliesImmediately(t *testing.T) {
 			t.Fatal("adding an mtproto client must not request an xray restart")
 		}
 		cfg := readMtgConfig(t, created.Id)
-		if !strings.Contains(cfg, `"second" = "`+mtprotoTestSecretB+`"`) {
+		if !strings.Contains(cfg, `"second" = "`+mtprotoServed(mtprotoTestSecretB)+`"`) {
 			t.Fatalf("new client must be in the served config:\n%s", cfg)
 		}
-		if !strings.Contains(cfg, `"first" = "`+mtprotoTestSecretA+`"`) {
+		if !strings.Contains(cfg, `"first" = "`+mtprotoServed(mtprotoTestSecretA)+`"`) {
 			t.Fatalf("existing client must remain served:\n%s", cfg)
 		}
 	})

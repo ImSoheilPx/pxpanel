@@ -93,8 +93,8 @@ func TestUpdateInboundMtprotoUnchangedDoesNotRestart(t *testing.T) {
 			t.Fatal("an mtproto secret change must not request an xray restart")
 		}
 		waitForSpawns(t, pidFile, 2)
-		if got := readMtgConfig(t, seeded.Id); !strings.Contains(got, mtprotoTestSecretD) {
-			t.Fatalf("restarted config must carry the new secret:\n%s", got)
+		if got := readMtgConfig(t, seeded.Id); !strings.Contains(got, mtprotoServed(mtprotoTestSecretD)) {
+			t.Fatalf("restarted config must carry the derived new secret:\n%s", got)
 		}
 	})
 }
