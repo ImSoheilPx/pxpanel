@@ -117,9 +117,9 @@ func cachedDescendants() []model.NodeSummary {
 // it physically hosts (#4983). Direct nodes carry the master's own GUID as
 // ParentGuid; a transitive node carries its parent node's GUID. Transitive
 // nodes are read-only projections (Id == 0). Used by the Nodes page and the
-// heartbeat broadcast — never for probing/syncing, which stay on GetAll.
+// heartbeat broadcast — never for probing/syncing, which stay on ListOperational.
 func (s *NodeService) GetNodeTree() ([]*model.Node, error) {
-	nodes, err := s.GetAll()
+	nodes, err := s.ListOperational()
 	if err != nil {
 		return nodes, err
 	}
@@ -163,9 +163,20 @@ func (s *NodeService) GetNodeTree() ([]*model.Node, error) {
 		})
 	}
 	if len(transitive) == 0 {
+		// Flat topology: the per-node-id statistics from enrichDashboardStats are
+		// the answer; the per-GUID recount below would classify the same clients
+		// twice for nothing (#7235).
+		if len(nodes) > 0 {
+			s.enrichDashboardStats(database.GetDB(), nodes)
+		}
 		return nodes, nil
 	}
 
+	// With transitive nodes the recount below recomputes every per-GUID stat;
+	// only the distinct client count is filled here so the column stays populated.
+	if len(nodes) > 0 {
+		s.populateClientCounts(database.GetDB(), nodes)
+	}
 	all := make([]*model.Node, 0, len(nodes)+len(transitive))
 	all = append(all, nodes...)
 	all = append(all, transitive...)

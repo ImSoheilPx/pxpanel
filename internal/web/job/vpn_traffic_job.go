@@ -163,9 +163,13 @@ func (j *VpnTrafficJob) Run() {
 	}
 	clientTraffics := j.nft.CollectAndResetTraffic(vpnSessions, vpnInbounds)
 
-	// The SSH relay keeps its own per-account byte counters (the gateway's
-	// io.Copy tallies); records arrive already stamped with their inbound.
-	clientTraffics = append(clientTraffics, j.ssh.CollectTraffic()...)
+	// The SSH relay's own byte counters are deliberately NOT folded in here:
+	// every SSH session egresses through the paired loopback socks inbound,
+	// which carries the account as its socks user, so Xray's per-user counters
+	// already report exactly those bytes. Feeding both sources double-counted
+	// every SSH client (the relay tally plus the xray user tally for the same
+	// stream) — the client row read ~1.7x the inbound's traffic. Xray's user
+	// counters are the single source of SSH client accounting now.
 
 	// Level-triggered enforcement: disconnect any STILL-connected client that is
 	// no longer allowed (quota/expiry hit, or disabled in settings). The

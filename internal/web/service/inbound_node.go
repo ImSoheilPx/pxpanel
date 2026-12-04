@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -230,7 +231,13 @@ func (s *InboundService) ReconcileNode(ctx context.Context, rt *runtime.Remote, 
 			errs = append(errs, fmt.Errorf("reconcile delete %q: %w", tag, err))
 		}
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	// Every push landed: stamp the revision the next traffic poll sends, so an
+	// unchanged node can answer "not modified" instead of re-rendering (#7014).
+	(&NodeService{}).BumpNodeSnapshotRevision(nodeID)
+	return nil
 }
 
 const resetGracePeriodMs int64 = 30000
@@ -245,6 +252,33 @@ const onlineGracePeriodMs int64 = 20000
 type nodeTrafficCounter struct {
 	Up   int64
 	Down int64
+}
+
+// nodeFrozenDipKey identifies one node's baseline for one client email.
+type nodeFrozenDipKey struct {
+	nodeID int
+	email  string
+}
+
+// nodeFrozenDips carries the baselines that fell below their stored value while
+// the client's lifecycle was frozen: the merge could not judge a renewal on
+// that tick, so the dip evidence waits for the first unfrozen one (#6228).
+// Kept in memory rather than a column: the merge is the only reader, and losing
+// the evidence on a panel restart only defers one renewal adoption.
+var nodeFrozenDips sync.Map
+
+func nodeFrozenDipSeen(nodeID int, email string) bool {
+	_, ok := nodeFrozenDips.Load(nodeFrozenDipKey{nodeID, email})
+	return ok
+}
+
+func setNodeFrozenDip(nodeID int, email string, owed bool) {
+	key := nodeFrozenDipKey{nodeID, email}
+	if owed {
+		nodeFrozenDips.Store(key, struct{}{})
+		return
+	}
+	nodeFrozenDips.Delete(key)
 }
 
 func (s *InboundService) upsertNodeBaseline(tx *gorm.DB, nodeID int, email string, up, down int64) error {
@@ -354,8 +388,9 @@ func applyMasterClientLifecycle(c *model.Client, master *xray.ClientTraffic, cs 
 }
 
 // nodeClientRenewed reports a node-side auto-renew: an absolute deadline moved
-// forward, evidenced by a renewal-count bump or a drop below the stored baseline.
-func nodeClientRenewed(existing *xray.ClientTraffic, cs xray.ClientTraffic, canon, base nodeTrafficCounter) bool {
+// forward, evidenced by a renewal-count bump or a counter that fell below its
+// baseline (now, or earlier while the client was frozen).
+func nodeClientRenewed(existing *xray.ClientTraffic, cs xray.ClientTraffic, counterDipped bool) bool {
 	if (cs.Reset <= 0 && cs.ResetDay <= 0 && cs.ResetWeekday <= 0) || cs.ExpiryTime <= 0 || existing.ExpiryTime <= 0 {
 		return false
 	}
@@ -367,18 +402,34 @@ func nodeClientRenewed(existing *xray.ClientTraffic, cs xray.ClientTraffic, cano
 	if cs.ResetCount > existing.ResetCount {
 		return true
 	}
-	return canon.Up < base.Up || canon.Down < base.Down
+	return counterDipped
 }
 
 // liftActivatedClientRecordExpiries copies a node-activated deadline from
 // client_traffics onto client records still holding the negative duration (#5714).
-func liftActivatedClientRecordExpiries(tx *gorm.DB) error {
-	return tx.Exec(
-		`UPDATE clients
-		 SET expiry_time = (SELECT ct.expiry_time FROM client_traffics ct WHERE ct.email = clients.email AND ct.expiry_time > 0 LIMIT 1)
-		 WHERE clients.expiry_time < 0
-		   AND EXISTS (SELECT 1 FROM client_traffics ct WHERE ct.email = clients.email AND ct.expiry_time > 0)`,
-	).Error
+// scope narrows the repair to the emails the caller actually activated, so a
+// snapshot merge that activated nobody issues no UPDATE (#7241); the five-minute
+// maintenance job passes the whole table in bounded windows for legacy drift.
+func liftActivatedClientRecordExpiries(scope *gorm.DB) error {
+	const deadline = "SELECT ct.expiry_time FROM client_traffics ct WHERE ct.email = clients.email AND ct.expiry_time > 0 LIMIT 1"
+	return scope.Where("clients.expiry_time < 0 AND EXISTS ("+deadline+")").
+		UpdateColumn("expiry_time", gorm.Expr("("+deadline+")")).Error
+}
+
+// RepairClientActivationExpiries lifts stale start-after-first-use durations in
+// one bounded primary-key window, for drift the scoped node merges no longer
+// cover (legacy imports, a tick whose client reconciliation was skipped) and
+// for standalone panels. Returns the id to resume from.
+func (s *ClientService) RepairClientActivationExpiries(afterID int) (int, error) {
+	var upperID int
+	err := runSerializedTx(func(tx *gorm.DB) error {
+		window := tx.Model(&model.ClientRecord{}).Select("id").Where("id > ?", afterID).Order("id").Limit(4000)
+		if err := tx.Table("(?) AS window_ids", window).Select("COALESCE(MAX(id), 0)").Scan(&upperID).Error; err != nil || upperID == 0 {
+			return err
+		}
+		return liftActivatedClientRecordExpiries(tx.Model(&model.ClientRecord{}).Where("id > ? AND id <= ?", afterID, upperID))
+	})
+	return upperID, err
 }
 
 // SnapshotHasUnadoptedInbounds reports whether the snapshot carries a tag with
@@ -732,6 +783,9 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 
 	structuralChange := false
 	lifecycleLifted := false
+	// Clients this merge activated or renewed, so the activation-expiry lift
+	// below repairs only the records it touched (#7241).
+	activatedEmails := make(map[string]struct{})
 	var sweptTags []string
 
 	var adoptedInbounds []*model.Inbound
@@ -1032,12 +1086,15 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 					baselineGone = append(baselineGone, e)
 				}
 			}
-			// Chunk to avoid SQLite bind var limit when a node has many clients
+			// Chunked to avoid SQLite bind var limit when a node has many clients
 			// removed (e.g. after API bulk delete or structural change on node inbound).
 			for _, batch := range chunkStrings(baselineGone, sqliteMaxVars) {
 				if err := tx.Where("node_id = ? AND email IN ?", nodeID, batch).
 					Delete(&model.NodeClientTraffic{}).Error; err != nil {
 					return false, err
+				}
+				for _, email := range batch {
+					setNodeFrozenDip(nodeID, email, false)
 				}
 			}
 			// The per-email row is the shared accumulator across every inbound
@@ -1130,6 +1187,8 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 					deltaDown = 0
 				}
 			}
+			// A dip seen while frozen stays owed until an unfrozen tick judges it.
+			counterDipped := nodeFrozenDipSeen(nodeID, cs.Email) || (seen && (canon.Up < base.Up || canon.Down < base.Down))
 
 			if _, rowExists := statByEmail[cs.Email]; !rowExists {
 				if dirty {
@@ -1170,11 +1229,15 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 				centralCS[csKey{c.Id, cs.Email}] = row
 				centralCSByEmail[cs.Email] = row
 				statByEmail[cs.Email] = row
+				if row.ExpiryTime > 0 {
+					activatedEmails[row.Email] = struct{}{}
+				}
 				structuralChange = true
 				if err := s.upsertNodeBaseline(tx, nodeID, cs.Email, canon.Up, canon.Down); err != nil {
 					return false, err
 				}
 				nodeBaselines[cs.Email] = nodeTrafficCounter{Up: canon.Up, Down: canon.Down}
+				setNodeFrozenDip(nodeID, cs.Email, false)
 				continue
 			}
 
@@ -1191,7 +1254,7 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 				}
 			}
 
-			renewed := !clientFrozen && seen && existing != nil && nodeClientRenewed(existing, cs, canon, base)
+			renewed := !clientFrozen && seen && existing != nil && nodeClientRenewed(existing, cs, counterDipped)
 			if renewed {
 				// Reject when the node's own settings still carry the old absolute:
 				// lagging ClientStats after a master shorten mimic a renew (#6228).
@@ -1227,6 +1290,7 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 				existing.Enable = cs.Enable
 				existing.Total = cs.Total
 				existing.ExpiryTime = cs.ExpiryTime
+				activatedEmails[cs.Email] = struct{}{}
 				existing.Reset = cs.Reset
 				existing.ResetDay = cs.ResetDay
 				existing.ResetWeekday = cs.ResetWeekday
@@ -1255,21 +1319,24 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 					if err := s.mergeNodeClientTraffic(tx, cs, canon, clientFrozen, deltaUp, deltaDown, now); err != nil {
 						return false, err
 					}
+					if row.ExpiryTime <= 0 && next.ExpiryTime > 0 {
+						activatedEmails[cs.Email] = struct{}{}
+					}
 					*row = next
 				}
 			}
-			// A dip plus a lagging longer expiry mimics nodeClientRenewed and would
-			// undo a master shorten once the freeze lifts (#6228).
-			if clientFrozen && seen && (canon.Up < base.Up || canon.Down < base.Down) {
-				continue
-			}
-			if seen && base == canon {
+			// The baseline always follows the node so a delta is added once; a frozen
+			// tick cannot judge a renewal, so its dip is carried instead of holding
+			// the baseline back (which re-added the same growth every tick, #7220).
+			stillOwed := clientFrozen && counterDipped
+			if seen && base == canon && stillOwed == nodeFrozenDipSeen(nodeID, cs.Email) {
 				continue
 			}
 			if err := s.upsertNodeBaseline(tx, nodeID, cs.Email, canon.Up, canon.Down); err != nil {
 				return false, err
 			}
 			nodeBaselines[cs.Email] = nodeTrafficCounter{Up: canon.Up, Down: canon.Down}
+			setNodeFrozenDip(nodeID, cs.Email, stillOwed)
 		}
 
 		for k, existing := range centralCS {
@@ -1296,6 +1363,7 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 				Delete(&model.NodeClientTraffic{}).Error; err != nil {
 				return false, err
 			}
+			setNodeFrozenDip(nodeID, existing.Email, false)
 			// Same shared-accumulator rule as the inbound-removal sweep above:
 			// keep the row while another inbound still references the email.
 			stillUsed, uErr := s.emailUsedByOtherInbounds(tx, existing.Email, c.Id)
@@ -1476,8 +1544,10 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 		logger.Warning("setRemoteTraffic: clear orphan marks failed:", err)
 	}
 
-	if err := liftActivatedClientRecordExpiries(tx); err != nil {
-		logger.Warning("setRemoteTraffic: lift activated expiries failed:", err)
+	for _, emails := range chunkStrings(slices.Sorted(maps.Keys(activatedEmails)), sqlInChunk) {
+		if err := liftActivatedClientRecordExpiries(tx.Model(&model.ClientRecord{}).Where("email IN ?", emails)); err != nil {
+			return false, err
+		}
 	}
 
 	if err := tx.Commit().Error; err != nil {

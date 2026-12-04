@@ -316,7 +316,7 @@ describe('page tooltips (Admins as the representative page)', () => {
     vi.clearAllMocks();
   });
 
-  it('shows 3x-ui-style label tooltips on the add-admin form fields', async () => {
+  it('shows styled label tooltips on the add-admin form fields', async () => {
     mockAdminPageData();
     renderWithProviders(
       <MemoryRouter>

@@ -53,7 +53,8 @@ func (j *NodeHeartbeatJob) Run() {
 	}
 	defer j.running.Unlock()
 
-	nodes, err := j.nodeService.GetAll()
+	// Probing needs identity and reachability, not the Nodes page statistics (#7235).
+	nodes, err := j.nodeService.ListOperational()
 	if err != nil {
 		logger.Warning("node heartbeat: load nodes failed:", err)
 		return

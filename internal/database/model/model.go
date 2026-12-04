@@ -701,12 +701,25 @@ func HealShadowsocksClientMethods(settings string) (string, bool) {
 	return string(out), true
 }
 
-// GenerateFakeTLSSecret builds an MTProto FakeTLS secret for the given domain:
-// the "ee" FakeTLS marker, 16 random bytes, then the domain encoded as hex.
-// MTProto is multi-client, so this value belongs to one client: mtg's [secrets]
-// config and that client's tg:// link both read it per client.
-func GenerateFakeTLSSecret(domain string) string {
-	return "ee" + mtprotoRandomMiddle() + hex.EncodeToString([]byte(domain))
+// GenerateMtprotoSecret mints the canonical MTProto client secret: exactly
+// 32 hex characters, the shape @MTProxybot requires when a proxy is
+// registered ("It must contain 32 hex characters"). The FakeTLS blob the
+// serving core and the tg:// link carry is derived from it at config/link
+// time by MtprotoFakeTLSBlob, keeping the registered value and the serving
+// value tied to one identity.
+func GenerateMtprotoSecret() string {
+	return mtprotoRandomMiddle()
+}
+
+// MtprotoFakeTLSBlob derives the serving FakeTLS secret from a client's
+// canonical 32-hex secret and its fronting domain: the "ee" FakeTLS marker,
+// the 16-byte middle, then the domain encoded as hex — the shape mtg's
+// [secrets] config and every FakeTLS-capable client app expect.
+func MtprotoFakeTLSBlob(middle, domain string) string {
+	if domain == "" {
+		domain = defaultMtprotoHealDomain
+	}
+	return "ee" + middle + hex.EncodeToString([]byte(domain))
 }
 
 func mtprotoRandomMiddle() string {
@@ -734,23 +747,24 @@ func mtprotoSecretMiddle(secret string) string {
 	return mtprotoRandomMiddle()
 }
 
-// EnsureMtprotoFakeTLSSecret heals the one secret shape the serving core
-// rejects outright: the bare 32-hex middle carried over from a plane that
-// stores the middle part alone. It is rebuilt into the canonical FakeTLS
-// form (`ee` + the same 32 hex + the domain hex) so the client keeps its
-// identity. Any other secret — a valid FakeTLS blob, a legacy shape, or
-// free-form text — is preserved verbatim, as before.
-func EnsureMtprotoFakeTLSSecret(secret, domain string) string {
-	if domain == "" {
-		domain = defaultMtprotoHealDomain
+// MtprotoClientMiddle normalises any stored client secret shape — the
+// canonical 32-hex value, a legacy FakeTLS blob (`ee`/`dd` prefix with the
+// domain tail), or free-form text — into the canonical 32-hex middle. The
+// middle is the client's identity: it is what @MTProxybot expects and what
+// the derived FakeTLS blob is built from.
+func MtprotoClientMiddle(secret string) string {
+	return mtprotoSecretMiddle(secret)
+}
+
+// ValidMtprotoClientSecret reports whether a stored client secret is usable:
+// either the canonical 32-hex value or a legacy FakeTLS blob the middle can
+// be extracted from.
+func ValidMtprotoClientSecret(secret string) bool {
+	if len(secret) == 32 {
+		_, err := hex.DecodeString(secret)
+		return err == nil
 	}
-	if len(secret) != 32 {
-		return secret
-	}
-	if _, err := hex.DecodeString(secret); err != nil {
-		return secret
-	}
-	return "ee" + secret + hex.EncodeToString([]byte(domain))
+	return ValidMtprotoSecret(secret)
 }
 
 const defaultMtprotoHealDomain = "www.cloudflare.com"
@@ -852,11 +866,11 @@ func StripMtprotoInboundAdTag(settings string) (string, bool) {
 	return string(out), true
 }
 
-// mtprotoSecretDomain extracts the FakeTLS domain embedded in the tail of a
+// MtprotoSecretDomain extracts the FakeTLS domain embedded in the tail of a
 // secret, returning an empty string when the secret is malformed. Each mtproto
 // client carries its own domain inside its secret, so healing preserves it
 // instead of forcing every client onto the inbound-level default.
-func mtprotoSecretDomain(secret string) string {
+func MtprotoSecretDomain(secret string) string {
 	s := secret
 	if strings.HasPrefix(s, "ee") || strings.HasPrefix(s, "dd") {
 		s = s[2:]
@@ -871,11 +885,12 @@ func mtprotoSecretDomain(secret string) string {
 	return string(decoded)
 }
 
-// HealMtprotoClientSecrets normalises every client's FakeTLS secret in an
-// mtproto inbound's settings JSON: each secret is rebuilt so it stays a valid
-// FakeTLS value, keeping the client's own embedded domain when present and
-// falling back to the inbound-level fakeTlsDomain otherwise. Returns the
-// rewritten settings and true when anything changed.
+// HealMtprotoClientSecrets normalises every client's secret in an mtproto
+// inbound's settings JSON to the canonical 32-hex middle — the form
+// @MTProxybot accepts. A legacy FakeTLS blob's embedded domain is preserved
+// by writing it into the client's tlsDomain when that field is empty, so the
+// derived serving blob fronts the same host. Returns the rewritten settings
+// and true when anything changed.
 func HealMtprotoClientSecrets(settings string) (string, bool) {
 	if settings == "" {
 		return settings, false
@@ -897,16 +912,16 @@ func HealMtprotoClientSecrets(settings string) (string, bool) {
 			continue
 		}
 		secret, _ := client["secret"].(string)
-		domain := mtprotoSecretDomain(secret)
-		if domain == "" {
-			domain = defaultDomain
+		middle := mtprotoSecretMiddle(secret)
+		if domain := MtprotoSecretDomain(secret); domain != "" {
+			if existing, _ := client["tlsDomain"].(string); strings.TrimSpace(existing) == "" {
+				client["tlsDomain"] = domain
+				changed = true
+			}
 		}
-		if domain == "" {
-			continue
-		}
-		expected := "ee" + mtprotoSecretMiddle(secret) + hex.EncodeToString([]byte(domain))
-		if secret != expected {
-			client["secret"] = expected
+		_ = defaultDomain
+		if secret != middle {
+			client["secret"] = middle
 			changed = true
 		}
 	}
@@ -987,12 +1002,16 @@ type Node struct {
 
 	DownNotified bool `json:"-" gorm:"column:down_notified;default:false"`
 
-	InboundCount  int `json:"inboundCount" gorm:"-" example:"5"`
-	ClientCount   int `json:"clientCount" gorm:"-" example:"27"`
-	OnlineCount   int `json:"onlineCount" gorm:"-" example:"3"`
-	ActiveCount   int `json:"activeCount" gorm:"-" example:"23"`
-	DisabledCount int `json:"disabledCount" gorm:"-" example:"3"`
-	DepletedCount int `json:"depletedCount" gorm:"-" example:"1"`
+	InboundCount int `json:"inboundCount" gorm:"-" example:"5"`
+	ClientCount  int `json:"clientCount" gorm:"-" example:"27"`
+	OnlineCount  int `json:"onlineCount" gorm:"-" example:"3"`
+	// LocalOnlineCount is the node's OWN reported online total (its whole
+	// subtree) — shown on the Nodes page only when it exceeds the merged
+	// attribution (upstream c23e1cb2). 0 = no node-local signal.
+	LocalOnlineCount int `json:"localOnlineCount,omitempty" gorm:"-"`
+	ActiveCount      int `json:"activeCount" gorm:"-" example:"23"`
+	DisabledCount    int `json:"disabledCount" gorm:"-" example:"3"`
+	DepletedCount    int `json:"depletedCount" gorm:"-" example:"1"`
 
 	// ParentGuid + Transitive are set only when a node is surfaced as part of a
 	// node tree (#4983): direct nodes carry the master panel's own GUID, a
@@ -1058,7 +1077,8 @@ type Client struct {
 	PreSharedKey        string           `json:"preSharedKey,omitempty"`
 	KeepAlive           *KeepAliveValue  `json:"keepAlive,omitempty"`      // Numeric values or AmneziaWG ranges; 0 disables, omission preserves.
 	ForwardedPorts      *string          `json:"forwardedPorts,omitempty"` // AmneziaWG port-forwarding spec, e.g. "80,443,8000-8100"; "" withdraws the forwards, omit to keep them
-	Secret              string           `json:"secret,omitempty" example:"ee1234567890abcdef1234567890abcd7777772e636c6f7564666c6172652e636f6d"`
+	Secret              string           `json:"secret,omitempty" example:"00112233445566778899aabbccddeeff"`
+	TlsDomain           string           `json:"tlsDomain,omitempty"` // FakeTLS fronting domain override (mtproto)
 	AdTag               string           `json:"adTag,omitempty" example:"0123456789abcdef0123456789abcdef"`
 	Email               string           `json:"email"`                            // Client email identifier
 	LimitIP             int              `json:"limitIp"`                          // IP limit for this client

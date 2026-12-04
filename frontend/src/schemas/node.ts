@@ -23,6 +23,11 @@ export const NodeRecordSchema = z
     inboundCount: z.number().optional(),
     clientCount: z.number().optional(),
     onlineCount: z.number().optional(),
+    // Online count from the node's OWN report (its whole subtree). Can exceed
+    // onlineCount (the merged per-GUID attribution) when the node's sub-node
+    // clients are attributed under their own GUIDs; the nodes list surfaces it
+    // only while it is the larger number (c23e1cb2).
+    localOnlineCount: z.number().optional(),
     activeCount: z.number().optional(),
     disabledCount: z.number().optional(),
     depletedCount: z.number().optional(),

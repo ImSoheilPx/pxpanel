@@ -81,10 +81,15 @@ func (a *SubBalancerController) parseID(c *gin.Context) (int, error) {
 }
 
 func (a *SubBalancerController) list(c *gin.Context) {
-	balancers, err := a.SubBalancerService.List()
+	balancers, err := a.SubBalancerService.ListWithProblems()
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.subBalancers.toasts.list"), err)
 		return
+	}
+	// A balancer that silently emits nothing is the operator's blind spot: the
+	// list warns when the advisories change, not on every listing (#7209).
+	for _, balancer := range balancers {
+		service.LogSubBalancerProblems(&balancer.SubBalancer, balancer.Problems)
 	}
 	jsonObj(c, balancers, nil)
 }

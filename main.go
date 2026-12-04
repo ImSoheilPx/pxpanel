@@ -3,8 +3,11 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	crand "crypto/rand"
 	_ "embed"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -21,6 +24,7 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/config"
 	"github.com/ImSoheilPx/pxpanel/internal/crypto/nodetoken"
 	"github.com/ImSoheilPx/pxpanel/internal/database"
+	"github.com/ImSoheilPx/pxpanel/internal/database/model"
 	"github.com/ImSoheilPx/pxpanel/internal/logger"
 	"github.com/ImSoheilPx/pxpanel/internal/sub"
 	"github.com/ImSoheilPx/pxpanel/internal/tunnelmonitor"
@@ -258,7 +262,110 @@ func resetSetting() error {
 	} else {
 		fmt.Println("Settings successfully reset.")
 	}
+	listInboundsOnPanelPorts()
 	return nil
+}
+
+// inboundSharesTCPListener reports whether an inbound's transport family binds
+// the same TCP socket the panel holds. The panel's web and subscription
+// listeners are TCP; mKCP and QUIC (hysteria, hysteria2, tuic) transports and
+// the WireGuard bindings live in the UDP namespace and cannot block them.
+func inboundSharesTCPListener(ib *model.Inbound) bool {
+	switch ib.Protocol {
+	case model.WireGuard, model.Hysteria, model.AmneziaWG, model.TUIC:
+		return false
+	case model.MTProto:
+		// The mtg sidecar serves the port over TCP.
+		return true
+	}
+	var parsed struct {
+		Network string `json:"network"`
+	}
+	if json.Unmarshal([]byte(ib.StreamSettings), &parsed) == nil {
+		switch strings.ToLower(parsed.Network) {
+		case "kcp", "quic":
+			return false
+		}
+	}
+	return true
+}
+
+// listInboundsOnPanelPorts prints every enabled local inbound that binds a
+// socket the panel itself holds after the reset. The reset is the way back
+// into a panel whose port was forgotten, so it must not be refused — it names
+// what collides instead: Xray cannot start until one of the two moves.
+// Disabled inbounds are left out: they bind nothing, and enabling one onto a
+// panel port is refused by the port check.
+func listInboundsOnPanelPorts() {
+	settingService := service.SettingService{}
+	webPort, err := settingService.GetListenPort()
+	if err != nil || webPort <= 0 {
+		return
+	}
+	webListen, _ := settingService.GetListen()
+	ports := []int{webPort}
+	type panelSocket struct {
+		port   int
+		listen string
+	}
+	sockets := []panelSocket{{port: webPort, listen: webListen}}
+	if subEnable, _ := settingService.GetSubEnable(); subEnable {
+		if subPort, err := settingService.GetSubPort(); err == nil && subPort > 0 {
+			subListen, _ := settingService.GetSubListen()
+			ports = append(ports, subPort)
+			sockets = append(sockets, panelSocket{port: subPort, listen: subListen})
+		}
+	}
+
+	var rows []*model.Inbound
+	if err := database.GetDB().Model(model.Inbound{}).
+		Where("node_id IS NULL AND enable = ? AND port IN ?", true, ports).
+		Order("id").Find(&rows).Error; err != nil {
+		return
+	}
+	for _, row := range rows {
+		if !inboundSharesTCPListener(row) {
+			continue
+		}
+		for _, socket := range sockets {
+			if row.Port != socket.port {
+				continue
+			}
+			// The panel listen and the inbound listen overlap unless both name
+			// concrete addresses that differ (the semantics port_conflict.go
+			// applies, mirrored here read-only; the any-address spellings and
+			// empty listens are wildcards).
+			if !isAnyListenAddr(socket.listen) && !isAnyListenAddr(row.Listen) &&
+				!strings.EqualFold(socket.listen, row.Listen) {
+				continue
+			}
+			name := row.Remark
+			if name == "" {
+				name = row.Tag
+			}
+			if name == "" {
+				name = fmt.Sprintf("#%d", row.Id)
+			} else {
+				name = fmt.Sprintf("'%s' (#%d)", name, row.Id)
+			}
+			listen := row.Listen
+			if listen == "" {
+				listen = "*"
+			}
+			fmt.Printf("Warning: inbound %s is on %s port %d — the panel itself now listens there; Xray cannot start until one of the two moves\n",
+				name, listen, row.Port)
+		}
+	}
+}
+
+// isAnyListenAddr reports whether an explicit listen address still covers every
+// interface (the any-address spellings port_conflict.go treats as wildcard).
+func isAnyListenAddr(listen string) bool {
+	switch strings.ToLower(strings.TrimSpace(listen)) {
+	case "", "0.0.0.0", "::", "::/0":
+		return true
+	}
+	return false
 }
 
 // showSetting displays the current panel settings if show is true.
@@ -484,6 +591,123 @@ func updateCert(publicKey string, privateKey string) {
 	}
 }
 
+// basePathRandom suggests an 18-character path segment the way the install
+// menu does, drawn with crypto/rand over an unambiguous alphabet.
+func basePathRandom() string {
+	const charset = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	b := make([]byte, 18)
+	if _, err := crand.Read(b); err != nil {
+		return ""
+	}
+	for i := range b {
+		b[i] = charset[int(b[i])%len(charset)]
+	}
+	return string(b)
+}
+
+// normalizeAndValidateBasePath applies the panel's own leading/trailing-slash
+// normalization to a typed value and refuses what the router could never serve
+// or what would smuggle a path past the prefix: whitespace and control
+// characters, percent/escape characters, and empty or dot segments.
+func normalizeAndValidateBasePath(input string) (string, error) {
+	p := strings.TrimSpace(input)
+	if p == "" {
+		// The flow treats empty input as "generate a random one" before it ever
+		// calls this; a blank value that reaches the validator must not move
+		// the panel to the root path silently.
+		return "", fmt.Errorf("empty path segment")
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	if !strings.HasSuffix(p, "/") {
+		p += "/"
+	}
+	body := strings.Trim(p, "/")
+	if body == "" {
+		// The root path is the panel's own stored default shape.
+		return "/", nil
+	}
+	for _, seg := range strings.Split(body, "/") {
+		if seg == "" {
+			return "", fmt.Errorf("empty path segment")
+		}
+		if seg == "." || seg == ".." {
+			return "", fmt.Errorf("dot segment %q can escape the base path", seg)
+		}
+		for _, r := range seg {
+			if r <= 0x20 || r >= 0x7f || r == '"' || r == '\'' || r == '%' || r == '?' || r == '#' || r == '\\' {
+				return "", fmt.Errorf("character %q is not allowed in the base path", string(r))
+			}
+		}
+	}
+	return p, nil
+}
+
+// setBasePathFlow changes the web base path interactively: offer a random
+// suggestion or accept a typed value, validate it, show the URL it produces,
+// and only persist after confirmation. A failed write is never reported as
+// success: the flow reads the value back before it claims the change.
+func setBasePathFlow() error {
+	if err := database.InitDB(config.GetDBPath()); err != nil {
+		fmt.Println("Failed to initialize database:", err)
+		return err
+	}
+	settingService := service.SettingService{}
+	current, err := settingService.GetBasePath()
+	if err != nil {
+		fmt.Println("get webBasePath failed, error info:", err)
+	}
+	fmt.Println("current webBasePath:", current)
+
+	reader := bufio.NewReader(os.Stdin)
+	fmt.Print("Enter a new web base path (press Enter to generate a random one): ")
+	line, _ := reader.ReadString('\n')
+	input := strings.TrimSpace(line)
+
+	chosen := input
+	if chosen == "" {
+		chosen = basePathRandom()
+		if chosen == "" {
+			err := fmt.Errorf("could not generate a random base path")
+			fmt.Println(err)
+			return err
+		}
+		fmt.Println("generated webBasePath:", chosen)
+	}
+	normalized, err := normalizeAndValidateBasePath(chosen)
+	if err != nil {
+		fmt.Println("invalid base path:", err)
+		return err
+	}
+
+	port, err := settingService.GetListenPort()
+	if err != nil {
+		port = 0
+	}
+	fmt.Printf("the panel will then answer at http(s)://<host>:%d%s\n", port, normalized)
+	fmt.Print("apply this web base path? (y/N): ")
+	confirm, _ := reader.ReadString('\n')
+	confirm = strings.ToLower(strings.TrimSpace(confirm))
+	if confirm != "y" && confirm != "yes" {
+		fmt.Println("aborted; the base path is unchanged.")
+		return nil
+	}
+
+	if err := settingService.SetBasePath(normalized); err != nil {
+		fmt.Println("Failed to set base URI path:", err)
+		return err
+	}
+	stored, err := settingService.GetBasePath()
+	if err != nil || stored != normalized {
+		fmt.Println("the base path did not persist (read back:", stored, "):", err)
+		return fmt.Errorf("the base path did not persist")
+	}
+	fmt.Println("Base URI path set successfully:", normalized)
+	fmt.Println("Restart the panel to apply it.")
+	return nil
+}
+
 // GetCertificate displays the current SSL certificate settings if getCert is true.
 func GetCertificate(getCert bool) {
 	if getCert {
@@ -647,8 +871,10 @@ func main() {
 	var tokenName string
 	var tokenScope string
 	var resetTwoFactor bool
+	var setBasePath bool
 	settingCmd.BoolVar(&reset, "reset", false, "Reset all settings")
 	settingCmd.BoolVar(&show, "show", false, "Display current settings")
+	settingCmd.BoolVar(&setBasePath, "setBasePath", false, "Interactive flow: set the web base path with a random suggestion or a typed value, validated and confirmed before it persists")
 	settingCmd.IntVar(&port, "port", 0, "Set panel port number")
 	settingCmd.StringVar(&username, "username", "", "Set login username")
 	settingCmd.StringVar(&password, "password", "", "Set login password")
@@ -743,11 +969,16 @@ func main() {
 		if rest := settingCmd.Args(); len(rest) > 0 {
 			fmt.Printf("warning: ignored %q and any flags after it; put flags before positional arguments\n", strings.Join(rest, " "))
 		}
-		if reset {
+		switch {
+		case setBasePath:
+			if err = setBasePathFlow(); err != nil {
+				return
+			}
+		case reset:
 			if err = resetSetting(); err != nil {
 				return
 			}
-		} else {
+		default:
 			if err = updateSetting(port, username, password, webBasePath, listenIP, resetTwoFactor); err != nil {
 				return
 			}
@@ -816,7 +1047,11 @@ Commands:
                    and lift legacy VPN settings onto the current shape
     migrate-db     SQLite <-> .dump (--dump/--restore) or copy into PostgreSQL (--dsn)
     encrypt-tokens encrypt node bearer tokens with the configured active key
-    setting        set settings
+    setting        set settings; -setBasePath runs an interactive flow that
+                   offers a random or typed web base path, validates it and
+                   persists it only after confirmation; -reset puts the panel
+                   back on its default ports and lists the inbounds those
+                   ports collide with
     cert           panel TLS: -webCert <cert> -webCertKey <key>,
                    -selfsign (generate a self-signed pair), -reset (clear)
     info           show the panel login, service state and core status

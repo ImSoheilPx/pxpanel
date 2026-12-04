@@ -179,7 +179,7 @@ function rowCheckboxes(): HTMLInputElement[] {
   ].filter((checkbox) => checkbox.closest('tr.ant-table-measure-row') === null);
 }
 
-describe('CoreSettingsPage (3x-ui redesign) smoke', () => {
+describe('CoreSettingsPage smoke', () => {
   beforeEach(() => {
     provisionState = undefined;
     startProvision.mockReset().mockResolvedValue({ running: true, done: false, steps: [] });

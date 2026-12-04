@@ -194,12 +194,14 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 		PublicIPv6                string `json:"publicIpv6"`
 		// Inbound-level sponsored channel: the default ad tag every client
 		// secret without one of its own inherits. Per-client tags win.
-		AdtagEnable bool   `json:"adtagEnable"`
-		Adtag       string `json:"adtag"`
-		Clients     []struct {
+		AdtagEnable   bool   `json:"adtagEnable"`
+		Adtag         string `json:"adtag"`
+		FakeTlsDomain string `json:"fakeTlsDomain"`
+		Clients       []struct {
 			Email      string `json:"email"`
 			Secret     string `json:"secret"`
 			AdTag      string `json:"adTag"`
+			TlsDomain  string `json:"tlsDomain"`
 			Enable     bool   `json:"enable"`
 			TotalGB    int64  `json:"totalGB"`
 			ExpiryTime int64  `json:"expiryTime"`
@@ -217,14 +219,27 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 	}
 	secrets := make([]SecretEntry, 0, len(parsed.Clients))
 	for _, c := range parsed.Clients {
-		if !c.Enable || c.Email == "" || !model.ValidMtprotoSecret(c.Secret) {
+		if !c.Enable || c.Email == "" || !model.ValidMtprotoClientSecret(c.Secret) {
 			continue
 		}
 		tag := usableAdTag(c.AdTag)
 		if tag == "" {
 			tag = defaultTag
 		}
-		entry := SecretEntry{Name: c.Email, Secret: c.Secret, AdTag: tag}
+		// The stored secret is the canonical 32-hex value (or a legacy blob);
+		// the serving entry derives the FakeTLS blob from the client's
+		// identity middle and its fronting domain: the client's tlsDomain,
+		// else the domain a legacy blob embeds in its own tail, else the
+		// inbound-level fakeTlsDomain, else the default host.
+		domain := strings.TrimSpace(c.TlsDomain)
+		if domain == "" {
+			domain = strings.TrimSpace(model.MtprotoSecretDomain(c.Secret))
+		}
+		if domain == "" {
+			domain = strings.TrimSpace(parsed.FakeTlsDomain)
+		}
+		blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(c.Secret), domain)
+		entry := SecretEntry{Name: c.Email, Secret: blob, AdTag: tag}
 		if c.TotalGB > 0 {
 			entry.QuotaBytes = min(c.TotalGB, maxQuotaBytes)
 		}

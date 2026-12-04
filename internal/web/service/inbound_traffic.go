@@ -29,8 +29,10 @@ func (s *InboundService) AddTraffic(inboundTraffics []*xray.Traffic, clientTraff
 	var remotePlans []trafficInboundUpdatePlan
 	var renewed []string
 	// The periodic poll takes the background lane: an operator's save or reset
-	// queued while a poll runs must not sit behind the next merge batch.
-	err = submitTrafficWriteBackground(func() error {
+	// queued while a poll runs must not sit behind the next merge batch. As a
+	// sample batch it also gets one retry on the next tick — the Xray counter
+	// baseline advanced with the read, so a failed write loses those bytes (#7230).
+	err = submitTrafficWriteSampleBatch(func() error {
 		var inner error
 		needRestart, clientsDisabled, disabledNodeIDs, remotePlans, renewed, inner = s.addTrafficLocked(inboundTraffics, clientTraffics)
 		return inner
@@ -922,7 +924,7 @@ func (s *InboundService) resetAllTrafficsLocked() error {
 // remoteHTTPTimeout, and holding the single serial writer across N such calls
 // stalls traffic accounting and drops the deltas of every concurrent poll.
 func (s *InboundService) propagateResetAllTrafficsToNodes() {
-	nodes, err := (&NodeService{}).GetAll()
+	nodes, err := (&NodeService{}).ListOperational()
 	if err != nil {
 		return
 	}

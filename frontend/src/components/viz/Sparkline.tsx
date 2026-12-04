@@ -585,6 +585,10 @@ export default function Sparkline(props: SparklineProps) {
       className="sparkline-container"
       role={ariaSummary ? 'img' : undefined}
       aria-label={ariaSummary || undefined}
+      // The label refreshes on every live-stats tick; announce none of those
+      // updates (#1bdb517b) — a screen-reader user re-reading the chart on
+      // demand is the only way they should hear it.
+      aria-live="off"
     >
       {extremaPoints && (
         <div className="sparkline-extrema" aria-hidden="true">

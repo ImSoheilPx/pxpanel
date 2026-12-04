@@ -3,7 +3,6 @@ package service
 import (
 	"encoding/hex"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/ImSoheilPx/pxpanel/internal/database/model"
@@ -103,26 +102,30 @@ func TestFillProtocolDefaultsMtproto(t *testing.T) {
 	if err := cs.fillProtocolDefaults(c, ib); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(c.Secret, "ee") || !strings.HasSuffix(c.Secret, hex.EncodeToString([]byte("example.com"))) {
-		t.Fatalf("mtproto client should get a FakeTLS secret fronting the inbound domain, got %q", c.Secret)
+	// The canonical client secret is the 32-hex value @MTProxybot accepts.
+	if len(c.Secret) != 32 {
+		t.Fatalf("mtproto client should get a canonical 32-hex secret, got %q", c.Secret)
+	}
+	if _, err := hex.DecodeString(c.Secret); err != nil {
+		t.Fatalf("the generated secret must be hex: %v", err)
 	}
 
-	// An existing secret is not overwritten.
-	pre := &model.Client{Email: "v", Secret: "eepreset"}
+	// A legacy FakeTLS blob reduces to its canonical middle.
+	pre := &model.Client{Email: "v", Secret: "ee00112233445566778899aabbccddeeff" + hex.EncodeToString([]byte("example.com"))}
 	if err := cs.fillProtocolDefaults(pre, ib); err != nil {
 		t.Fatal(err)
 	}
-	if pre.Secret != "eepreset" {
-		t.Fatalf("an existing secret must be preserved, got %q", pre.Secret)
+	if pre.Secret != "00112233445566778899aabbccddeeff" {
+		t.Fatalf("a legacy blob must reduce to its middle, got %q", pre.Secret)
 	}
 
-	// With no inbound domain the default fronting host is used.
+	// Any other client gets a valid canonical secret too.
 	c2 := &model.Client{Email: "w"}
 	if err := cs.fillProtocolDefaults(c2, &model.Inbound{Protocol: model.MTProto, Settings: `{}`}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(c2.Secret, hex.EncodeToString([]byte(defaultMtprotoDomain))) {
-		t.Fatalf("a domainless inbound should front the default host, got %q", c2.Secret)
+	if len(c2.Secret) != 32 {
+		t.Fatalf("a domainless inbound still mints a canonical secret, got %q", c2.Secret)
 	}
 }
 
@@ -140,7 +143,10 @@ func TestNormalizeMtprotoSecretHealsClients(t *testing.T) {
 	}
 	clients := parsed["clients"].([]any)
 	got := clients[0].(map[string]any)["secret"].(string)
-	if !strings.HasPrefix(got, "ee") || !strings.HasSuffix(got, hex.EncodeToString([]byte("a.com"))) {
-		t.Fatalf("client secret should be healed to front the inbound domain, got %q", got)
+	if len(got) != 32 {
+		t.Fatalf("client secret should heal to the canonical 32-hex middle, got %q", got)
+	}
+	if _, err := hex.DecodeString(got); err != nil {
+		t.Fatalf("healed secret must be hex: %v", err)
 	}
 }

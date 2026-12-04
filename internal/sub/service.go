@@ -1306,10 +1306,10 @@ func (s *SubService) genAmneziaWGLink(inbound *model.Inbound, email string) stri
 }
 
 // genMtprotoLink builds one Telegram link per advertised endpoint with the
-// client's FakeTLS secret. The stored secret is already the full ee-prefixed
-// + domain FakeTLS blob the serving mtg sidecar accepts, so it rides verbatim.
-// It omits remarks because lenient parsers fold a fragment into the last query
-// value.
+// client's derived FakeTLS secret: the canonical stored value is the 32-hex
+// middle (the form @MTProxybot accepts), and the link carries the full
+// ee-prefixed + domain blob the serving mtg sidecar accepts. It omits remarks
+// because lenient parsers fold a fragment into the last query value.
 func (s *SubService) genMtprotoLink(inbound *model.Inbound, email string) string {
 	if inbound.Protocol != model.MTProto {
 		return ""
@@ -1318,13 +1318,18 @@ func (s *SubService) genMtprotoLink(inbound *model.Inbound, email string) string
 	if !ok || resolved.Secret == "" {
 		return ""
 	}
+	domain := strings.TrimSpace(resolved.TlsDomain)
+	if domain == "" {
+		domain = mtprotoInboundDomain(inbound.Settings)
+	}
+	blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(resolved.Secret), domain)
 	endpoints := s.advertisedEndpoints(inbound)
 	links := make([]string, 0, len(endpoints))
 	for _, endpoint := range endpoints {
 		link := buildLinkWithParams("tg://proxy", map[string]string{
 			"server": endpoint.Address,
 			"port":   fmt.Sprintf("%d", endpoint.Port),
-			"secret": resolved.Secret,
+			"secret": blob,
 		}, "")
 		if s.linkRemarks != nil {
 			s.linkRemarks[link] = s.endpointRemark(inbound, email, endpoint.ep, "")
@@ -1332,6 +1337,18 @@ func (s *SubService) genMtprotoLink(inbound *model.Inbound, email string) string
 		links = append(links, link)
 	}
 	return strings.Join(links, "\n")
+}
+
+// mtprotoInboundDomain reads the inbound-level FakeTLS fronting domain from
+// an mtproto inbound's settings JSON.
+func mtprotoInboundDomain(settings string) string {
+	var parsed struct {
+		FakeTlsDomain string `json:"fakeTlsDomain"`
+	}
+	if err := json.Unmarshal([]byte(settings), &parsed); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(parsed.FakeTlsDomain)
 }
 
 // Protocol link generators are intentionally ordered as:

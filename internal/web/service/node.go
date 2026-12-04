@@ -12,11 +12,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ImSoheilPx/pxpanel/internal/crypto/nodetoken"
 	"github.com/ImSoheilPx/pxpanel/internal/database"
@@ -124,6 +126,19 @@ func decryptToken(n *model.Node) {
 }
 
 func (s *NodeService) GetAll() ([]*model.Node, error) {
+	nodes, err := s.ListOperational()
+	if err != nil || len(nodes) == 0 {
+		return nodes, err
+	}
+	s.enrichDashboardStats(database.GetDB(), nodes)
+	return nodes, nil
+}
+
+// ListOperational returns nodes ordered by id with decrypted API tokens,
+// skipping dashboard inbound and client statistics queries. Background jobs
+// (traffic sync, heartbeat, reset fan-out) take this; the Nodes page keeps
+// GetAll (#7235).
+func (s *NodeService) ListOperational() ([]*model.Node, error) {
 	db := database.GetDB()
 	var nodes []*model.Node
 	err := db.Model(model.Node{}).Order("id asc").Find(&nodes).Error
@@ -133,26 +148,10 @@ func (s *NodeService) GetAll() ([]*model.Node, error) {
 	for _, n := range nodes {
 		decryptToken(n)
 	}
+	return nodes, nil
+}
 
-	type inboundRow struct {
-		Id     int
-		NodeID int `gorm:"column:node_id"`
-	}
-	var inboundRows []inboundRow
-	if err := db.Table("inbounds").
-		Select("id, node_id").
-		Where("node_id IS NOT NULL").
-		Scan(&inboundRows).Error; err != nil {
-		return nodes, nil
-	}
-	if len(inboundRows) == 0 {
-		return nodes, nil
-	}
-	inboundsByNode := make(map[int][]int, len(nodes))
-	for _, row := range inboundRows {
-		inboundsByNode[row.NodeID] = append(inboundsByNode[row.NodeID], row.Id)
-	}
-
+func (s *NodeService) populateClientCounts(db *gorm.DB, nodes []*model.Node) {
 	type clientCountRow struct {
 		NodeID int `gorm:"column:node_id"`
 		Count  int `gorm:"column:count"`
@@ -171,6 +170,44 @@ func (s *NodeService) GetAll() ([]*model.Node, error) {
 					n.ClientCount = row.Count
 					break
 				}
+			}
+		}
+	}
+}
+
+// enrichDashboardStats fills the per-node counts the Nodes page shows: inbound
+// totals, the distinct client count, and the depleted/disabled/active/online
+// classification. Read-only display data — no operational caller needs it.
+func (s *NodeService) enrichDashboardStats(db *gorm.DB, nodes []*model.Node) {
+	type inboundRow struct {
+		Id     int
+		NodeID int `gorm:"column:node_id"`
+	}
+	var inboundRows []inboundRow
+	if err := db.Table("inbounds").
+		Select("id, node_id").
+		Where("node_id IS NOT NULL").
+		Scan(&inboundRows).Error; err != nil {
+		return
+	}
+	if len(inboundRows) == 0 {
+		return
+	}
+	inboundsByNode := make(map[int][]int, len(nodes))
+	for _, row := range inboundRows {
+		inboundsByNode[row.NodeID] = append(inboundsByNode[row.NodeID], row.Id)
+	}
+
+	s.populateClientCounts(db, nodes)
+
+	// Node-local online counts (upstream c23e1cb2): a direct remote node's
+	// own report covers its whole subtree and can legitimately exceed the
+	// merged attribution. Only direct nodes carry the signal; nodes without a
+	// report keep the zero value, which the schema omits.
+	if process := currentXrayProcess(); process != nil {
+		for _, n := range nodes {
+			if emails := process.GetNodeOnlineTreeEmails(n.Id); len(emails) > 0 {
+				n.LocalOnlineCount = len(emails)
 			}
 		}
 	}
@@ -214,8 +251,6 @@ func (s *NodeService) GetAll() ([]*model.Node, error) {
 		// the intermediate node it syncs through (#4983).
 		n.OnlineCount = len(onlineByGuid[effectiveNodeGuid(n, ambiguous)])
 	}
-
-	return nodes, nil
 }
 
 // nodeClientStatus is one node-hosted client's classification, carrying enough
@@ -562,6 +597,7 @@ func (s *NodeService) Update(id int, in *model.Node) error {
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
 	}
+	resetNodeSnapshotRevision(id)
 	return nil
 }
 
@@ -625,6 +661,7 @@ func (s *NodeService) UpdateFromRequest(id int, req *NodeMutationRequest) error 
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
 	}
+	resetNodeSnapshotRevision(id)
 	return nil
 }
 
@@ -885,6 +922,7 @@ func (s *NodeService) Delete(id int) error {
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
 	}
+	resetNodeSnapshotRevision(id)
 	for _, metric := range NodeMetricKeys {
 		nodeMetrics.drop(nodeMetricKey(id, metric))
 	}
@@ -899,6 +937,7 @@ func (s *NodeService) SetEnable(id int, enable bool) error {
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
 	}
+	resetNodeSnapshotRevision(id)
 	return nil
 }
 
@@ -1126,6 +1165,52 @@ func (s *NodeService) IsNodePending(id int) bool {
 	return !enabled || status != "online"
 }
 
+// nodeSnapshotRevisions holds each node's snapshot revision: a monotonically
+// increasing counter bumped once a config push has fully landed on that node.
+// The traffic poll sends the revision it last received, and a node whose own
+// revision matches can answer "not modified", so idle polls stop re-rendering
+// the whole inbound list (#7014). In-memory: a restart re-reads the node, which
+// is exactly the conservative fallback. Guarded by nodeSnapshotRevMu.
+var (
+	nodeSnapshotRevMu     sync.RWMutex
+	nodeSnapshotRevisions = map[int]int64{}
+)
+
+// NodeSnapshotRevision returns the last revision this panel confirmed pushed to
+// a node (0 when nothing has been pushed since startup).
+func (s *NodeService) NodeSnapshotRevision(nodeID int) int64 {
+	if nodeID <= 0 {
+		return 0
+	}
+	nodeSnapshotRevMu.RLock()
+	defer nodeSnapshotRevMu.RUnlock()
+	return nodeSnapshotRevisions[nodeID]
+}
+
+// BumpNodeSnapshotRevision advances a node's snapshot revision after every
+// successful push; the next poll carries it so an unchanged node can answer
+// "not modified" (#7014).
+func (s *NodeService) BumpNodeSnapshotRevision(nodeID int) {
+	if nodeID <= 0 {
+		return
+	}
+	nodeSnapshotRevMu.Lock()
+	defer nodeSnapshotRevMu.Unlock()
+	nodeSnapshotRevisions[nodeID]++
+}
+
+// resetNodeSnapshotRevision drops a node's revision after its row changed
+// (edited, disabled/enabled, deleted): the push baseline is stale, so the next
+// poll must do a full merge regardless of what the node reports.
+func resetNodeSnapshotRevision(nodeID int) {
+	if nodeID <= 0 {
+		return
+	}
+	nodeSnapshotRevMu.Lock()
+	defer nodeSnapshotRevMu.Unlock()
+	delete(nodeSnapshotRevisions, nodeID)
+}
+
 func nodeMetricKey(id int, metric string) string {
 	return "node:" + strconv.Itoa(id) + ":" + metric
 }
@@ -1293,6 +1378,71 @@ const maxProbeBodyBytes = 1 << 20 // 1 MiB
 // value is copied into every inbound row and indexed columns.
 const maxPanelGuidLen = 64
 
+// Length caps for the node-reported strings the Nodes page renders and the logs
+// echo. Generous, but bounded so a node cannot dictate the master's allocation.
+const (
+	maxNodeVersionText = 64
+	maxNodeStateText   = 64
+	maxNodeErrorText   = 512
+	maxNodeMetricName  = 64
+)
+
+// sanitizeNodeText normalizes a node-reported string before it is stored or
+// served: control characters (which garble terminals, logs, and the i18next
+// nesting parser) are stripped, surrounding space trimmed, and the value capped
+// UTF-8-safely. Numbers and short identifiers survive untouched.
+// ansiCSISequence matches a complete ANSI CSI escape (ESC [ parameters final byte).
+var ansiCSISequence = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
+
+func sanitizeNodeText(s string, max int) string {
+	if s == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f || r == '\r' || r == '\n' {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	out := strings.TrimSpace(b.String())
+	if len(out) <= max {
+		return out
+	}
+	// Cut on a rune boundary so a multi-byte character is never split.
+	cut := out[:max]
+	for len(cut) > 0 && !utf8.ValidString(cut) {
+		cut = cut[:len(cut)-1]
+	}
+	return cut
+}
+
+func sanitizeNodeReported(p *HeartbeatPatch) {
+	p.XrayVersion = sanitizeNodeText(p.XrayVersion, maxNodeVersionText)
+	p.PanelVersion = sanitizeNodeText(p.PanelVersion, maxNodeVersionText)
+	p.XrayState = sanitizeNodeText(p.XrayState, maxNodeStateText)
+	p.XrayError = sanitizeNodeText(p.XrayError, maxNodeErrorText)
+	p.LastError = sanitizeNodeText(p.LastError, maxNodeErrorText)
+	p.Guid = sanitizeNodeText(p.Guid, maxPanelGuidLen)
+	if len(p.UnavailableMetrics) > 0 {
+		metrics := make([]string, 0, len(p.UnavailableMetrics))
+		for _, m := range p.UnavailableMetrics {
+			// A NUL inside a metric name is an injection attempt: drop the
+			// whole value rather than a truncated remnant.
+			if strings.ContainsRune(m, 0x00) {
+				continue
+			}
+			// ANSI colour escapes are cosmetic: strip the whole CSI sequence
+			// so the reported name is the visible text only.
+			clean := sanitizeNodeText(ansiCSISequence.ReplaceAllString(m, ""), maxNodeMetricName)
+			if clean != "" {
+				metrics = append(metrics, clean)
+			}
+		}
+		p.UnavailableMetrics = metrics
+	}
+}
+
 func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string) (HeartbeatPatch, error) {
 	patch := HeartbeatPatch{LastHeartbeat: time.Now().Unix()}
 
@@ -1408,6 +1558,10 @@ func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string)
 	patch.UptimeSecs = o.Uptime
 	patch.NetUp = o.NetIO.Up
 	patch.NetDown = o.NetIO.Down
+	// Everything below here came from the node's own status response: it is
+	// stored in the node row, rendered on the Nodes page, and echoed into logs
+	// and error paths, so it is normalized before it can land anywhere (#72fb4d93).
+	sanitizeNodeReported(&patch)
 	return patch, nil
 }
 

@@ -115,6 +115,13 @@
   overflow-y: auto;
 }
 
+/* A lazy dialog's height grows as its chunks resolve; reserving the gutter in
+   the scroll container keeps the wrap's scrollbar from flashing in and out
+   mid-download (#6981). */
+.ant-modal-wrap {
+  scrollbar-gutter: stable;
+}
+
 .ant-dropdown-menu-item:not(.ant-dropdown-menu-item-disabled):not(
     .ant-dropdown-menu-item-danger
   ):hover,

@@ -506,7 +506,10 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 		injectPanelEgress(xrayConfig, egressTag)
 	}
 
-	nodes, err := s.nodeService.GetAll()
+	// ListOperational: the config render needs only the node rows and their
+	// tokens — the dashboard statistics aggregation is the Nodes page's job
+	// (#7235).
+	nodes, err := s.nodeService.ListOperational()
 	if err != nil {
 		logger.Warning("read nodes for egress injection failed:", err)
 	} else {

@@ -1730,6 +1730,7 @@
       "editNode": "Edit Node",
       "totalNodes": "Total Nodes",
       "onlineNodes": "Online",
+      "localOnlineHint": "The node reports {local} clients online locally — more than the {synced} synced to the panel (its sub-node clients count under their own GUIDs).",
       "offlineNodes": "Offline",
       "avgLatency": "Avg Latency",
       "name": "Name",
@@ -2939,7 +2940,8 @@
           "nft": "nftables is not installed; it is needed for the tunnel's NAT rules",
           "ipv6": "Per-peer IPv6 egress is not supported in kernel mode yet",
           "portForwarding": "Per-client port forwarding is not supported in kernel mode yet",
-          "routeThroughXray": "routeThroughXray has no kernel-mode implementation; it would leave the tunnel with no egress path"
+          "routeThroughXray": "routeThroughXray has no kernel-mode implementation; it would leave the tunnel with no egress path",
+          "listenAddress": "Kernel mode cannot bind to the configured listen address; clear it or use a wildcard"
         },
         "kernelMode": "Kernel mode",
         "kernelModeHint": "Run this inbound on the AmneziaWG kernel module instead of the built-in userspace stack. Usually faster, especially over high-latency links, but Xray routing, sniffing, IPv6 and port forwarding do not apply to its peers. Requires the AmneziaWG kernel module and amneziawg-tools on the host."

@@ -1216,6 +1216,7 @@
       "editNode": "ノード編集",
       "totalNodes": "ノード総数",
       "onlineNodes": "オンライン",
+      "localOnlineHint": "ノードはローカルで {local} クライアントのオンラインを報告しています。パネルに同期された {synced} より多いです（サブノードのクライアントは各 GUID の下で集計されます）。",
       "offlineNodes": "オフライン",
       "avgLatency": "平均レイテンシ",
       "name": "名前",
@@ -2425,7 +2426,8 @@
           "nft": "nftables がインストールされていません。トンネルの NAT ルールに必要です",
           "ipv6": "カーネルモードではピアごとの IPv6 送信はまだサポートされていません",
           "portForwarding": "カーネルモードではクライアントごとのポート転送はまだサポートされていません",
-          "routeThroughXray": "routeThroughXray にはカーネルモードの実装がなく、トンネルの出口がなくなります"
+          "routeThroughXray": "routeThroughXray にはカーネルモードの実装がなく、トンネルの出口がなくなります",
+          "listenAddress": "カーネルモードは設定されたリッスンアドレスにバインドできません。空にするかワイルドカードを使用してください"
         },
         "kernelMode": "カーネルモード",
         "kernelModeHint": "このインバウンドを内蔵のユーザースペーススタックではなく AmneziaWG カーネルモジュールで実行します。特に遅延の大きい回線では通常高速ですが、Xray のルーティング、スニッフィング、IPv6、ポート転送はそのピアに適用されません。ホストに AmneziaWG カーネルモジュールと amneziawg-tools が必要です。"

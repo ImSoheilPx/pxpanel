@@ -23,6 +23,7 @@ import {
 } from '@ant-design/icons';
 
 import NodeHistoryPanel from './NodeHistoryPanel';
+import { showsLocalOnlineCount } from './nodeOnlineCounts';
 import type { NodeRecord } from '@/api/queries/useNodesQuery';
 import { isPanelUpdateAvailable } from '@/lib/panel-version';
 import { activateOnKey } from '@/utils/a11y';
@@ -541,6 +542,22 @@ export default function NodeList({
                 </Tag>
               </Tooltip>
             ) : null}
+            {showsLocalOnlineCount(record) && (
+              <Tooltip
+                title={t('pages.nodes.localOnlineHint', {
+                  local: record.localOnlineCount,
+                  synced: record.onlineCount ?? 0,
+                })}
+              >
+                <Tag
+                  color="geekblue"
+                  className="client-count-tag"
+                  style={{ margin: 0, padding: '0 2px' }}
+                >
+                  {record.localOnlineCount}
+                </Tag>
+              </Tooltip>
+            )}
           </Space>
         ),
       },
@@ -892,6 +909,18 @@ export default function NodeList({
                       {statsNode.onlineCount} {t('online')}
                     </Tag>
                   ) : null}
+                  {showsLocalOnlineCount(statsNode) && (
+                    <Tooltip
+                      title={t('pages.nodes.localOnlineHint', {
+                        local: statsNode.localOnlineCount,
+                        synced: statsNode.onlineCount ?? 0,
+                      })}
+                    >
+                      <Tag color="geekblue">
+                        {statsNode.localOnlineCount} {t('online')}
+                      </Tag>
+                    </Tooltip>
+                  )}
                 </div>
                 <div className="stat-row">
                   <span className="stat-label">{t('pages.nodes.lastHeartbeat')}</span>

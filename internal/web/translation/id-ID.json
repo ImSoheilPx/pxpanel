@@ -1216,6 +1216,7 @@
       "editNode": "Edit node",
       "totalNodes": "Total Node",
       "onlineNodes": "Online",
+      "localOnlineHint": "Node melaporkan {local} klien daring secara lokal — lebih banyak dari {synced} yang disinkronkan ke panel (klien sub-node dihitung di bawah GUID masing-masing).",
       "offlineNodes": "Offline",
       "avgLatency": "Latensi Rata-rata",
       "name": "Nama",
@@ -2425,7 +2426,8 @@
           "nft": "nftables belum terpasang; diperlukan untuk aturan NAT terowongan",
           "ipv6": "Egress IPv6 per peer belum didukung dalam mode kernel",
           "portForwarding": "Penerusan port per klien belum didukung dalam mode kernel",
-          "routeThroughXray": "routeThroughXray tidak punya implementasi mode kernel; terowongan akan tanpa jalur keluar"
+          "routeThroughXray": "routeThroughXray tidak punya implementasi mode kernel; terowongan akan tanpa jalur keluar",
+          "listenAddress": "Mode kernel tidak dapat mengikat ke alamat listen yang dikonfigurasi; kosongkan atau gunakan wildcard"
         },
         "kernelMode": "Mode kernel",
         "kernelModeHint": "Jalankan inbound ini pada modul kernel AmneziaWG alih-alih stack userspace bawaan. Biasanya lebih cepat, terutama pada tautan berlatensi tinggi, tetapi routing Xray, sniffing, IPv6, dan penerusan port tidak berlaku untuk peer-nya. Memerlukan modul kernel AmneziaWG dan amneziawg-tools di host."

@@ -1,6 +1,7 @@
 package mtproto
 
 import (
+	"encoding/hex"
 	"strings"
 	"testing"
 
@@ -154,7 +155,10 @@ func TestInstanceFromInboundInboundLevelSponsoredDefault(t *testing.T) {
 
 func TestInstanceFromInboundLeavesOutWhatMtgCannotParse(t *testing.T) {
 	const good = "ee0123456789abcdef0123456789abcdef6578616d706c652e636f6d"
-	inst, ok := InstanceFromInbound(&model.Inbound{Id: 1, Protocol: model.MTProto, Port: 443, Settings: `{"clients":[` +
+	// The serving blob is derived from the client's middle and the inbound's
+	// FakeTLS domain, so the settings carry that domain explicitly.
+	const middle = "0123456789abcdef0123456789abcdef"
+	inst, ok := InstanceFromInbound(&model.Inbound{Id: 1, Protocol: model.MTProto, Port: 443, Settings: `{"fakeTlsDomain":"example.com","clients":[` +
 		`{"email":"hex","enable":true,"secret":"` + good + `","totalGB":1000,"expiryTime":4102444800000},` +
 		`{"email":"base64","enable":true,"secret":"7gEjRWeJq83vASNFZ4mrze9leGFtcGxlLmNvbQ"},` +
 		`{"email":"truncated","enable":true,"secret":"zz"},` +
@@ -172,8 +176,10 @@ func TestInstanceFromInboundLeavesOutWhatMtgCannotParse(t *testing.T) {
 	if len(got) != 4 {
 		t.Fatalf("only the clients mtg can parse should be served, got %+v", inst.Secrets)
 	}
-	if e := got["hex"]; e.Secret != good || e.QuotaBytes != 1000 || e.ExpiresUnix != 4102444800 {
-		t.Fatalf("parsable values must be kept as stored, got %+v", e)
+	// The hex client stores the canonical middle; the served secret is the
+	// derived blob fronting the inbound's domain.
+	if e := got["hex"]; e.Secret != "ee"+middle+hex.EncodeToString([]byte("example.com")) || e.QuotaBytes != 1000 || e.ExpiresUnix != 4102444800 {
+		t.Fatalf("the served secret must be the derived blob, got %+v", e)
 	}
 	if _, served := got["base64"]; !served {
 		t.Fatal("mtg parses a base64 secret, so its client must be served")

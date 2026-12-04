@@ -3,3 +3,16 @@
 .client-form-modal .ant-tabs-content > .ant-form-item:last-child {
   margin-bottom: 0;
 }
+
+/* On a phone the body cap plus the header/footer can exceed the viewport, so
+   the wrap scrolls and Save lands below the fold (af917bc0). Stick the footer
+   to the visible bottom and clear the home-indicator safe area. */
+@media (max-width: 576px) {
+  .client-form-modal .ant-modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--ant-color-bg-elevated, #fff);
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+}

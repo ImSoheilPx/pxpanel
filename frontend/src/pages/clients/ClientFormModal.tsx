@@ -521,7 +521,7 @@ export default function ClientFormModal({
   }
 
   function regenerateMtprotoSecret() {
-    methods.setValue('secret', generateMtprotoSecret(mtprotoDomain));
+    methods.setValue('secret', generateMtprotoSecret());
   }
 
   useEffect(() => {
@@ -551,7 +551,7 @@ export default function ClientFormModal({
 
   useEffect(() => {
     if (showMtproto && !secret) {
-      methods.setValue('secret', generateMtprotoSecret(mtprotoDomain));
+      methods.setValue('secret', generateMtprotoSecret());
     }
   }, [showMtproto, secret, mtprotoDomain, methods]);
 

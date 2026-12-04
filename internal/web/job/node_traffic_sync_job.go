@@ -97,7 +97,9 @@ func (j *NodeTrafficSyncJob) Run() {
 		return
 	}
 
-	nodes, err := j.nodeService.GetAll()
+	// The operational list, not the dashboard one: this 5s tick needs tokens and
+	// status, never the Nodes page's client classification (#7235).
+	nodes, err := j.nodeService.ListOperational()
 	if err != nil {
 		logger.Warning("node traffic sync: load nodes failed:", err)
 		return

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.27
+
+- GitHub release notes are now a short summary; historical release pages were rewritten to match.
+- MTProto and MTProto-WEB secrets are generated as exactly 32 hex characters, the form @MTProxybot accepts for proxy registration. Legacy FakeTLS-blob secrets are normalized to their 32-hex middle automatically; the serving core and share links derive the FakeTLS blob from it.
+- Fixed SSH client traffic being double-counted (the client row read ~1.7x the inbound's traffic): the relay's own byte counters are no longer folded in on top of Xray's per-user counters for the same stream.
+- Ported the applicable parts of the upstream v3.12.0 changeset (see the release page).
+- Version bumped to 1.0.27.
+
 ## 1.0.26
 
 - Removed the MTProto-C protocol from the panel entirely: the protocol picker, its inbound form, its Core Settings card, the share-link path, the telemt sidecar plane and its traffic rollup. Existing MTProto-C inbounds are cleaned up on upgrade. The Telegram proxies are now MTProto-WEB (recommended) and MTProto (mtg).

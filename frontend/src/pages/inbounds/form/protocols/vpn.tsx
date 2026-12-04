@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Form, Input, InputNumber, Select, Space, Switch, message } from 'antd';
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
@@ -145,6 +145,7 @@ export interface VpnProtocolFieldsProps {
 
 export default function VpnProtocolFields({ protocol, inboundId }: VpnProtocolFieldsProps) {
   const { t } = useTranslation();
+  const uid = useId();
   const [messageApi, messageContextHolder] = message.useMessage();
   const { control, getValues, setValue } = useFormContext();
   const { generateCert, checkIkev2Cert } = useVpnProtocolMutations();
@@ -234,6 +235,7 @@ export default function VpnProtocolFields({ protocol, inboundId }: VpnProtocolFi
               <FormField name={['settings', 'ipRanges', index]} noStyle>
                 <Input
                   aria-label={`${t('pages.vpnProtocols.ipRanges')} ${index + 1}`}
+                  aria-describedby={`${uid}-ipRanges-hint`}
                   placeholder="10.0.5.2-10.0.5.254"
                   style={{ width: 280 }}
                 />
@@ -252,6 +254,9 @@ export default function VpnProtocolFields({ protocol, inboundId }: VpnProtocolFi
           <Button size="small" icon={<PlusOutlined aria-hidden />} onClick={() => append('')}>
             {t('add')}
           </Button>
+          <span id={`${uid}-ipRanges-hint`} hidden>
+            {t('pages.vpnProtocols.ipRangesHint')}
+          </span>
         </Form.Item>
       )}
 
@@ -347,7 +352,16 @@ function Ikev2RemoteIdLine({ inboundId }: { inboundId: number }) {
       tooltip={t('pages.vpnProtocols.remoteIdHint')}
       htmlFor="vpn-ikev2-remote-id"
     >
-      <Input id="vpn-ikev2-remote-id" value={data.remoteId} readOnly style={{ width: 280 }} />
+      <Input
+        id="vpn-ikev2-remote-id"
+        value={data.remoteId}
+        readOnly
+        aria-describedby="vpn-ikev2-remote-id-hint"
+        style={{ width: 280 }}
+      />
+      <span id="vpn-ikev2-remote-id-hint" hidden>
+        {t('pages.vpnProtocols.remoteIdHint')}
+      </span>
     </Form.Item>
   );
 }

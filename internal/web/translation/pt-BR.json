@@ -1216,6 +1216,7 @@
       "editNode": "Editar nó",
       "totalNodes": "Total de nós",
       "onlineNodes": "Online",
+      "localOnlineHint": "O nó relata {local} clientes online localmente — mais do que os {synced} sincronizados com o painel (os clientes dos seus sub-nós contam sob seus próprios GUIDs).",
       "offlineNodes": "Offline",
       "avgLatency": "Latência média",
       "name": "Nome",
@@ -2425,7 +2426,8 @@
           "nft": "nftables não está instalado; ele é necessário para as regras NAT do túnel",
           "ipv6": "Saída IPv6 por peer ainda não é suportada no modo kernel",
           "portForwarding": "Encaminhamento de portas por cliente ainda não é suportado no modo kernel",
-          "routeThroughXray": "routeThroughXray não tem implementação no modo kernel; deixaria o túnel sem rota de saída"
+          "routeThroughXray": "routeThroughXray não tem implementação no modo kernel; deixaria o túnel sem rota de saída",
+          "listenAddress": "O modo kernel não pode vincular ao endereço de escuta configurado; limpe-o ou use um curinga"
         },
         "kernelMode": "Modo kernel",
         "kernelModeHint": "Executa este inbound no módulo de kernel do AmneziaWG em vez da pilha embutida em espaço de usuário. Geralmente mais rápido, principalmente em links de alta latência, mas o roteamento do Xray, o sniffing, IPv6 e o encaminhamento de portas não se aplicam aos seus peers. Requer o módulo de kernel do AmneziaWG e o amneziawg-tools no host."

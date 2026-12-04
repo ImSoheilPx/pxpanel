@@ -2146,6 +2146,11 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 		if !s.FromNodeSync {
 			inbound.Settings = keepStoredClients(inbound.Settings, stored.Settings)
 			inbound.Enable = stored.Enable
+		} else if inbound.Settings == "null" || inbound.Settings == "" {
+			// A JSON null (or empty) settings payload decodes into a nil map;
+			// refuse it here with the standard empty-settings error instead of
+			// storing it (upstream 018fbe20).
+			inbound.Settings = stored.Settings
 		}
 		// On the clients actually saved: a protocol switch keeps the stored ones.
 		if err := s.validateUpdatedInboundClients(inbound, stored); err != nil {
@@ -2345,6 +2350,17 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 				postCommitApply = func() {
 					if runningInbound != nil && applyInboundUserOps(rt, runningInbound, runtimeInbound) {
 						return
+					}
+					// A replacement whose rendered config cannot fit the core
+					// API's message limit must not evict the live handler:
+					// keep the old one serving and ask for a restart
+					// (upstream 22ffae30).
+					if checker, ok := rt.(interface{ CheckAddInbound(*model.Inbound) error }); ok && runtimeInbound != nil {
+						if err2 := checker.CheckAddInbound(runtimeInbound); err2 != nil {
+							logger.Warning("Inbound", oldInbound.Tag, "cannot be replaced on", rt.Name(), "without a restart:", err2)
+							needRestart = true
+							return
+						}
 					}
 					if err2 := rt.DelInbound(context.Background(), &oldSnapshot); err2 == nil {
 						logger.Debug("Old inbound deleted on", rt.Name(), ":", tag)

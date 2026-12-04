@@ -16,11 +16,21 @@ import (
 const (
 	trafficWriterQueueSize     = 256
 	trafficWriterSubmitTimeout = 5 * time.Second
+	// trafficWriterRetryQueueSize bounds how many failed sample batches wait for
+	// their one retry. Each holds a whole poll's traffic slices, so the cap keeps
+	// a persistently failing database from piling them up; the oldest is dropped.
+	trafficWriterRetryQueueSize = 8
 )
 
 type trafficWriteRequest struct {
 	apply func() error
 	done  chan error
+	// retryable marks a periodic traffic sample: reading Xray's counters advances
+	// the poll's baseline, so a failed write loses those bytes unless the very
+	// same sample is applied again. Set only by submitTrafficWriteSampleBatch.
+	retryable bool
+	// retried counts the sample's attempts; a second failure is dropped.
+	retried int
 }
 
 type serializedTxContextKey struct{}
@@ -29,6 +39,7 @@ var (
 	twMu         sync.Mutex
 	twAdminQueue chan *trafficWriteRequest
 	twBgQueue    chan *trafficWriteRequest
+	twRetryQueue []*trafficWriteRequest
 	twCtx        context.Context
 	twCancel     context.CancelFunc
 	twDone       chan struct{}
@@ -95,6 +106,7 @@ func StopTrafficWriter() {
 func clearTrafficWriterState() {
 	twAdminQueue = nil
 	twBgQueue = nil
+	twRetryQueue = nil
 	twCtx = nil
 	twCancel = nil
 	twDone = nil
@@ -109,27 +121,89 @@ func trafficWriterQueueLen() int {
 
 // One goroutine serves both lanes (no two writes side by side — the Postgres
 // deadlock guard c5d31de4e; the admin lane is preferred over the 5s poll and node merges, #6035).
+// A failed sample batch is retried once on the next tick: the retry is applied
+// just before the next background request is served (#7230).
 func runTrafficWriter(ctx context.Context, adminQueue, bgQueue chan *trafficWriteRequest, done chan struct{}) {
 	defer close(done)
 	for {
 		select {
 		case req := <-adminQueue:
-			req.done <- safeApply(req.apply)
+			serveTrafficWrite(req)
 		case <-ctx.Done():
 			drainTrafficWriter(adminQueue, bgQueue)
 			return
 		default:
 			select {
 			case req := <-adminQueue:
-				req.done <- safeApply(req.apply)
+				serveTrafficWrite(req)
 			case req := <-bgQueue:
-				req.done <- safeApply(req.apply)
+				// The retry rides the tick that follows the failure: the sample
+				// cadence owns it, and an operator's write never waits behind one.
+				applyRetriedTrafficSample()
+				serveTrafficWrite(req)
 			case <-ctx.Done():
 				drainTrafficWriter(adminQueue, bgQueue)
 				return
 			}
 		}
 	}
+}
+
+// serveTrafficWrite applies one request and, when a not-yet-retried sample
+// batch fails, queues it for the single retry. The submitter still receives
+// the failure; the retry's outcome is only logged.
+func serveTrafficWrite(req *trafficWriteRequest) {
+	err := safeApply(req.apply)
+	if err != nil && req.retryable && req.retried == 0 {
+		req.retried++
+		logger.Warning("traffic sample write failed; queued for one retry on the next tick: ", err)
+		requeueFailedTrafficSample(req)
+	}
+	req.done <- err
+}
+
+// applyRetriedTrafficSample re-applies one queued sample failure. Runs only on
+// the consumer goroutine, so the retried write is serialized with everything else.
+func applyRetriedTrafficSample() {
+	req := popRetriedTrafficSample()
+	if req == nil {
+		return
+	}
+	if err := safeApply(req.apply); err != nil {
+		logger.Error("traffic sample retry failed, dropping the batch: ", err)
+	}
+}
+
+// popRetriedTrafficSample takes the oldest queued retry, if any.
+func popRetriedTrafficSample() *trafficWriteRequest {
+	twMu.Lock()
+	defer twMu.Unlock()
+	if len(twRetryQueue) == 0 {
+		return nil
+	}
+	req := twRetryQueue[0]
+	twRetryQueue = twRetryQueue[1:]
+	return req
+}
+
+// requeueFailedTrafficSample queues a failed sample batch for one retry on the
+// next tick. Bounded: when full, the oldest queued sample is dropped — its
+// bytes are unrecoverable either way, and the newest samples stay.
+func requeueFailedTrafficSample(req *trafficWriteRequest) {
+	twMu.Lock()
+	defer twMu.Unlock()
+	if len(twRetryQueue) >= trafficWriterRetryQueueSize {
+		twRetryQueue = twRetryQueue[1:]
+		logger.Error("traffic writer retry queue full, dropping the oldest failed sample batch")
+	}
+	twRetryQueue = append(twRetryQueue, req)
+}
+
+// retriedTrafficSampleCount exposes the pending retry queue length to tests.
+func retriedTrafficSampleCount() int {
+	twMu.Lock()
+	defer twMu.Unlock()
+	return len(twRetryQueue)
 }
 
 // drainTrafficWriter finishes every request already queued on shutdown, as the
@@ -139,13 +213,13 @@ func drainTrafficWriter(adminQueue, bgQueue chan *trafficWriteRequest) {
 		drained := false
 		select {
 		case req := <-adminQueue:
-			req.done <- safeApply(req.apply)
+			serveTrafficWrite(req)
 			drained = true
 		default:
 		}
 		select {
 		case req := <-bgQueue:
-			req.done <- safeApply(req.apply)
+			serveTrafficWrite(req)
 			drained = true
 		default:
 		}
@@ -224,8 +298,20 @@ func submitTrafficWriteBackground(fn func() error) error {
 	return submitTrafficWriteLane(fn, true)
 }
 
+// submitTrafficWriteSampleBatch runs one traffic poll's accounting on the
+// periodic lane and, if the write fails, requeues the very same batch once for
+// the next tick. Reading Xray's counters advances the poll's baseline, so a
+// failed write would otherwise drop those bytes for good (#7230).
+func submitTrafficWriteSampleBatch(fn func() error) error {
+	return submitTrafficWriteOpts(fn, true, true)
+}
+
 func submitTrafficWriteLane(fn func() error, background bool) error {
-	req := &trafficWriteRequest{apply: fn, done: make(chan error, 1)}
+	return submitTrafficWriteOpts(fn, background, false)
+}
+
+func submitTrafficWriteOpts(fn func() error, background, retryable bool) error {
+	req := &trafficWriteRequest{apply: fn, done: make(chan error, 1), retryable: retryable}
 
 	twMu.Lock()
 	queue := twAdminQueue

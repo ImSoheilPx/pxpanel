@@ -7,21 +7,18 @@ import (
 	"testing"
 )
 
-func TestGenerateFakeTLSSecret(t *testing.T) {
-	domain := "www.cloudflare.com"
-	s := GenerateFakeTLSSecret(domain)
-	if !strings.HasPrefix(s, "ee") {
-		t.Fatalf("secret must start with ee, got %q", s)
+func TestGenerateMtprotoSecretCanonical(t *testing.T) {
+	// The @MTProxybot contract: exactly 32 hex characters, nothing else.
+	s := GenerateMtprotoSecret()
+	if len(s) != 32 {
+		t.Fatalf("generated secret must be 32 chars, got %d (%q)", len(s), s)
 	}
-	wantSuffix := hex.EncodeToString([]byte(domain))
-	if !strings.HasSuffix(s, wantSuffix) {
-		t.Fatalf("secret must end with hex(domain) %q, got %q", wantSuffix, s)
+	if _, err := hex.DecodeString(s); err != nil {
+		t.Fatalf("generated secret must be hex: %v", err)
 	}
-	if len(s) != 2+32+len(wantSuffix) {
-		t.Fatalf("unexpected secret length %d", len(s))
-	}
-	if _, err := hex.DecodeString(s[2:34]); err != nil {
-		t.Fatalf("middle is not valid hex: %v", err)
+	// Two calls never collide.
+	if s == GenerateMtprotoSecret() {
+		t.Fatal("two generated secrets must differ")
 	}
 }
 
@@ -97,7 +94,7 @@ func TestStripMtprotoInboundSecret(t *testing.T) {
 }
 
 func TestHealMtprotoClientSecrets(t *testing.T) {
-	// An empty client secret is filled from the inbound-level default domain.
+	// An empty client secret is filled with a fresh canonical 32-hex middle.
 	in := `{"fakeTlsDomain":"a.com","clients":[{"email":"x","secret":""}]}`
 	out, changed := HealMtprotoClientSecrets(in)
 	if !changed {
@@ -109,26 +106,51 @@ func TestHealMtprotoClientSecrets(t *testing.T) {
 	}
 	clients := parsed["clients"].([]any)
 	got := clients[0].(map[string]any)["secret"].(string)
-	if !strings.HasPrefix(got, "ee") || !strings.HasSuffix(got, hex.EncodeToString([]byte("a.com"))) {
-		t.Fatalf("filled client secret malformed: %q", got)
+	if len(got) != 32 {
+		t.Fatalf("filled client secret must be the canonical 32-hex, got %q", got)
+	}
+	if _, err := hex.DecodeString(got); err != nil {
+		t.Fatalf("filled client secret must be hex: %v", err)
 	}
 
-	// Healing is idempotent once every client secret is valid.
+	// Healing is idempotent once every client secret is canonical.
 	if _, changed2 := HealMtprotoClientSecrets(out); changed2 {
-		t.Fatal("expected no change for already-valid client secrets")
+		t.Fatal("expected no change for already-canonical client secrets")
 	}
 
-	// A client's own embedded domain is preserved even when it differs from the
-	// inbound-level default (per-client domain fronting).
+	// A legacy FakeTLS blob reduces to its middle and its embedded domain is
+	// preserved into tlsDomain (per-client domain fronting survives).
 	own := "ee00112233445566778899aabbccddeeff" + hex.EncodeToString([]byte("b.com"))
 	in3 := `{"fakeTlsDomain":"a.com","clients":[{"email":"y","secret":"` + own + `"}]}`
 	out3, changed3 := HealMtprotoClientSecrets(in3)
-	if changed3 {
-		t.Fatalf("a valid per-client secret must be left untouched, got %q", out3)
+	if !changed3 {
+		t.Fatalf("a legacy blob must be normalised, got %q", out3)
+	}
+	var parsed3 map[string]any
+	if err := json.Unmarshal([]byte(out3), &parsed3); err != nil {
+		t.Fatalf("healed settings not valid json: %v", err)
+	}
+	client3 := parsed3["clients"].([]any)[0].(map[string]any)
+	if got := client3["secret"].(string); got != "00112233445566778899aabbccddeeff" {
+		t.Fatalf("legacy blob must reduce to its middle, got %q", got)
+	}
+	if got := client3["tlsDomain"].(string); got != "b.com" {
+		t.Fatalf("the embedded domain must be preserved into tlsDomain, got %q", got)
+	}
+
+	// A client that already carries tlsDomain keeps it.
+	in4 := `{"fakeTlsDomain":"a.com","clients":[{"email":"z","secret":"` + own + `","tlsDomain":"c.com"}]}`
+	out4, _ := HealMtprotoClientSecrets(in4)
+	var parsed4 map[string]any
+	if err := json.Unmarshal([]byte(out4), &parsed4); err != nil {
+		t.Fatalf("healed settings not valid json: %v", err)
+	}
+	if got := parsed4["clients"].([]any)[0].(map[string]any)["tlsDomain"].(string); got != "c.com" {
+		t.Fatalf("an existing tlsDomain must be kept, got %q", got)
 	}
 
 	// No clients array — nothing to heal.
-	if _, changed4 := HealMtprotoClientSecrets(`{"fakeTlsDomain":"a.com"}`); changed4 {
+	if _, changed5 := HealMtprotoClientSecrets(`{"fakeTlsDomain":"a.com"}`); changed5 {
 		t.Fatal("expected no change when there are no clients")
 	}
 }

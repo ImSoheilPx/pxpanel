@@ -1216,6 +1216,7 @@
       "editNode": "编辑节点",
       "totalNodes": "节点总数",
       "onlineNodes": "在线",
+      "localOnlineHint": "节点本地报告 {local} 个在线客户端——多于已同步到面板的 {synced} 个（其子节点客户端按各自 GUID 归属）。",
       "offlineNodes": "离线",
       "avgLatency": "平均延迟",
       "name": "名称",
@@ -2425,7 +2426,8 @@
           "nft": "未安装 nftables；隧道的 NAT 规则需要它",
           "ipv6": "内核模式暂不支持按对等端的 IPv6 出站",
           "portForwarding": "内核模式暂不支持按客户端的端口转发",
-          "routeThroughXray": "routeThroughXray 没有内核模式实现，会使隧道没有出站路径"
+          "routeThroughXray": "routeThroughXray 没有内核模式实现，会使隧道没有出站路径",
+          "listenAddress": "内核模式无法绑定已配置的监听地址；请清空该地址或使用通配地址"
         },
         "kernelMode": "内核模式",
         "kernelModeHint": "使用 AmneziaWG 内核模块而非内置用户态协议栈运行此入站。通常更快，尤其在高延迟链路上，但 Xray 路由、嗅探、IPv6 和端口转发不适用于其对等端。需要主机上安装 AmneziaWG 内核模块和 amneziawg-tools。"

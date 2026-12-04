@@ -55,6 +55,10 @@ func TestDesiredMtprotoInstancesFiltersDepleted(t *testing.T) {
 	})
 
 	t.Run("matchesInteractivePushFiltering", func(t *testing.T) {
+		// The interactive push always sees the post-heal row: the write paths
+		// normalise before the runtime apply. Reload so this test exercises the
+		// same settings the push would (the job call above persisted the heal).
+		served = loadInboundByTag(t, "mt-desired")
 		built, err := svc.buildInboundForLocalRuntime(database.GetDB(), served)
 		if err != nil {
 			t.Fatalf("buildInboundForLocalRuntime: %v", err)

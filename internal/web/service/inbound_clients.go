@@ -247,7 +247,7 @@ func (s *InboundService) buildTargetClientFromSource(source model.Client, target
 	case model.Hysteria:
 		target.Auth = s.generateRandomCredential(targetProtocol)
 	case model.MTProto:
-		target.Secret = model.GenerateFakeTLSSecret(mtprotoDomainFromSettings(targetInbound.Settings))
+		target.Secret = model.GenerateMtprotoSecret()
 	case model.TUIC:
 		target.ID = uuid.NewString()
 		target.Password = s.generateRandomCredential(targetProtocol)

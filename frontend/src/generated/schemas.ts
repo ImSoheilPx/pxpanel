@@ -49,6 +49,10 @@ export const SCHEMAS: Record<string, unknown> = {
       "externalTrafficInformEnable": {
         "type": "boolean"
       },
+      "externalTrafficInformInterval": {
+        "example": 5,
+        "type": "integer"
+      },
       "externalTrafficInformURI": {
         "type": "string"
       },
@@ -674,6 +678,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "expireDiff",
       "externalSubUserAgent",
       "externalTrafficInformEnable",
+      "externalTrafficInformInterval",
       "externalTrafficInformURI",
       "happLinkEnable",
       "ipLimitAllowlist",
@@ -911,6 +916,10 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "externalTrafficInformEnable": {
         "type": "boolean"
+      },
+      "externalTrafficInformInterval": {
+        "example": 5,
+        "type": "integer"
       },
       "externalTrafficInformURI": {
         "type": "string"
@@ -1567,6 +1576,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "expireDiff",
       "externalSubUserAgent",
       "externalTrafficInformEnable",
+      "externalTrafficInformInterval",
       "externalTrafficInformURI",
       "happLinkEnable",
       "hasApiToken",
@@ -2092,7 +2102,7 @@ export const SCHEMAS: Record<string, unknown> = {
         "nullable": true
       },
       "secret": {
-        "example": "ee1234567890abcdef1234567890abcd7777772e636c6f7564666c6172652e636f6d",
+        "example": "00112233445566778899aabbccddeeff",
         "type": "string"
       },
       "security": {
@@ -2107,6 +2117,10 @@ export const SCHEMAS: Record<string, unknown> = {
         "description": "Telegram user ID for notifications",
         "format": "int64",
         "type": "integer"
+      },
+      "tlsDomain": {
+        "description": "FakeTLS fronting domain override (mtproto)",
+        "type": "string"
       },
       "totalGB": {
         "description": "Total traffic limit in GB",
@@ -4261,6 +4275,10 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "latencyMs": {
         "example": 42,
+        "type": "integer"
+      },
+      "localOnlineCount": {
+        "description": "LocalOnlineCount is the node's OWN reported online total (its whole\nsubtree) — shown on the Nodes page only when it exceeds the merged\nattribution (upstream c23e1cb2). 0 = no node-local signal.",
         "type": "integer"
       },
       "memPct": {

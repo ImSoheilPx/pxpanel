@@ -1216,6 +1216,7 @@
       "editNode": "編輯節點",
       "totalNodes": "節點總數",
       "onlineNodes": "上線",
+      "localOnlineHint": "節點本地回報 {local} 個線上用戶端——多於已同步到面板的 {synced} 個（其子節點用戶端按各自 GUID 歸屬）。",
       "offlineNodes": "離線",
       "avgLatency": "平均延遲",
       "name": "名稱",
@@ -2425,7 +2426,8 @@
           "nft": "未安裝 nftables；通道的 NAT 規則需要它",
           "ipv6": "核心模式尚不支援每個對等端的 IPv6 出口",
           "portForwarding": "核心模式尚不支援每個用戶端的連接埠轉發",
-          "routeThroughXray": "routeThroughXray 沒有核心模式實作，會讓通道沒有出口路徑"
+          "routeThroughXray": "routeThroughXray 沒有核心模式實作，會讓通道沒有出口路徑",
+          "listenAddress": "核心模式無法綁定已設定的監聽位址；請清空該位址或使用萬用位址"
         },
         "kernelMode": "核心模式",
         "kernelModeHint": "以 AmneziaWG 核心模組取代內建的使用者空間堆疊來執行此入站。通常更快，尤其是在高延遲連線上，但 Xray 路由、嗅探、IPv6 與連接埠轉發不適用於其對等端。主機需安裝 AmneziaWG 核心模組與 amneziawg-tools。"

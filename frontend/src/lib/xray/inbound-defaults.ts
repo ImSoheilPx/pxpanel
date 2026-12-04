@@ -232,18 +232,12 @@ export function createDefaultMixedInboundSettings(): MixedInboundSettings {
   };
 }
 
-function domainToHex(domain: string): string {
-  return Array.from(new TextEncoder().encode(domain))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-// generateMtprotoSecret builds an "ee" FakeTLS secret: the marker, 16 random
-// bytes (32 hex chars), then the domain encoded as hex. Mirrors the Go
-// model.GenerateFakeTLSSecret; the backend re-derives it on save so this is
-// only for immediate display in the form.
-export function generateMtprotoSecret(domain: string): string {
-  return `ee${RandomUtil.randomSeq(32, { type: 'hex' })}${domainToHex(domain)}`;
+// generateMtprotoSecret mints the canonical MTProto client secret: exactly
+// 32 hex characters, the shape @MTProxybot requires when registering a proxy
+// ("It must contain 32 hex characters"). The FakeTLS blob the serving core
+// and the tg:// link carry is derived from it by the backend.
+export function generateMtprotoSecret(): string {
+  return RandomUtil.randomSeq(32, { type: 'hex' });
 }
 
 export function createDefaultMtprotoInboundSettings(): MtprotoInboundSettings {
@@ -255,12 +249,12 @@ export function createDefaultMtprotoInboundSettings(): MtprotoInboundSettings {
   };
 }
 
-// createDefaultMtprotoClient seeds a new MTProto client with a fresh FakeTLS
-// secret fronting the given domain. Mirrors the WireGuard client default: the
+// createDefaultMtprotoClient seeds a new MTProto client with a fresh
+// canonical 32-hex secret. Mirrors the WireGuard client default: the
 // backend re-derives the secret on save, so this is only for immediate display.
-export function createDefaultMtprotoClient(domain: string): Partial<MtprotoClient> {
+export function createDefaultMtprotoClient(_domain?: string): Partial<MtprotoClient> {
   return {
-    secret: generateMtprotoSecret(domain || 'www.cloudflare.com'),
+    secret: generateMtprotoSecret(),
   };
 }
 

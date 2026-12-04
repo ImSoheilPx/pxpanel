@@ -94,6 +94,7 @@ const TextModal = lazy(() => import('@/components/feedback/TextModal'));
 const PromptModal = lazy(() => import('@/components/feedback/PromptModal'));
 import { ClientInboundChips, ClientRowActions } from './RowCells';
 import ClientColumnPicker from './ClientColumnPicker';
+import { clientBucket as bucketOf, clientRowClassName } from './rowBuckets';
 import { clientColumnOptions, hideClientColumns, useHiddenClientColumns } from './columnVisibility';
 import { emptyFilters, activeFilterCount } from './filters';
 import type { ClientFilters } from './filters';
@@ -585,23 +586,10 @@ export default function ClientsPage() {
     return formatInboundLabel(ib?.tag, ib?.remark);
   }
 
+  // The bucket rules live in rowBuckets.ts so the row tint (#7084) and these
+  // callers cannot drift apart.
   const clientBucket = useCallback(
-    (row: ClientRecord | null | undefined): Bucket | null => {
-      if (!row) return null;
-      const traffic = row.traffic || {};
-      const used = (traffic.up || 0) + (traffic.down || 0);
-      const total = row.totalGB || 0;
-      const now = Date.now();
-      const expired = (row.expiryTime ?? 0) > 0 && (row.expiryTime ?? 0) <= now;
-      const exhausted = total > 0 && used >= total;
-      if (expired || exhausted) return 'depleted';
-      if (!row.enable) return 'deactive';
-      const nearExpiry =
-        (row.expiryTime ?? 0) > 0 && (row.expiryTime ?? 0) - now < (expireDiff || 0);
-      const nearLimit = total > 0 && total - used < (trafficDiff || 0);
-      if (nearExpiry || nearLimit) return 'expiring';
-      return 'active';
-    },
+    (row: ClientRecord | null | undefined): Bucket | null => bucketOf(row, expireDiff, trafficDiff),
     [expireDiff, trafficDiff],
   );
 
@@ -1252,13 +1240,8 @@ export default function ClientsPage() {
   );
 
   const rowClassName = useCallback(
-    (record: ClientRecord) => {
-      const bucket = clientBucket(record);
-      if (bucket === 'depleted') return 'client-row-depleted';
-      if (bucket === 'expiring') return 'client-row-expiring';
-      return '';
-    },
-    [clientBucket],
+    (record: ClientRecord) => clientRowClassName(record, expireDiff, trafficDiff),
+    [expireDiff, trafficDiff],
   );
 
   const tablePagination = {

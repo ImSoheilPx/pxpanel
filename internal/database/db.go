@@ -763,8 +763,9 @@ func seedMtprotoSecretsToClients() error {
 			secret, _ := settings["secret"].(string)
 			secret = strings.TrimSpace(secret)
 			if secret == "" {
-				domain, _ := settings["fakeTlsDomain"].(string)
-				secret = model.GenerateFakeTLSSecret(strings.TrimSpace(domain))
+				// The canonical client secret is the 32-hex middle; the FakeTLS
+				// domain is a derivation input, not part of the stored value.
+				secret = model.GenerateMtprotoSecret()
 			}
 
 			email := mtprotoInboundClientEmail(inbound.Remark, usedEmails)

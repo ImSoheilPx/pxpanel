@@ -511,17 +511,21 @@ func (s *ClientService) fillProtocolDefaultsAgainstExisting(c *model.Client, ib 
 			c.Auth = strings.ReplaceAll(uuid.NewString(), "-", "")
 		}
 	case model.MTProto:
-		domain := mtprotoDomainFromSettings(ib.Settings)
-		if domain == "" {
-			domain = defaultMtprotoDomain
-		}
 		if c.Secret == "" {
-			c.Secret = model.GenerateFakeTLSSecret(domain)
-		} else if healed := model.EnsureMtprotoFakeTLSSecret(c.Secret, domain); healed != c.Secret {
-			// A secret carried over from another plane (e.g. a bare hex value)
-			// would otherwise be rejected by the serving core and drop
-			// the whole inbound from the desired set.
-			c.Secret = healed
+			c.Secret = model.GenerateMtprotoSecret()
+		} else {
+			// A legacy FakeTLS blob embeds the fronting domain in its tail;
+			// preserving it into TlsDomain keeps the derived serving blob
+			// fronting the same host after the normalisation below.
+			if c.TlsDomain == "" {
+				if embedded := model.MtprotoSecretDomain(c.Secret); embedded != "" {
+					c.TlsDomain = embedded
+				}
+			}
+			// Normalise every shape (legacy FakeTLS blobs, values carried
+			// over from other planes) to the canonical 32-hex form — the
+			// one @MTProxybot accepts for proxy registration.
+			c.Secret = model.MtprotoClientMiddle(c.Secret)
 		}
 	case model.TUIC:
 		if err := tuic.ValidateRelayEmail(c.Email); err != nil {

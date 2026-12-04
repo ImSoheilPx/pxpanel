@@ -20,6 +20,7 @@ export interface AllSetting {
   expireDiff: number;
   externalSubUserAgent: string;
   externalTrafficInformEnable: boolean;
+  externalTrafficInformInterval: number;
   externalTrafficInformURI: string;
   happLinkEnable: boolean;
   ipLimitAllowlist: string;
@@ -223,6 +224,7 @@ export interface AllSettingView {
   expireDiff: number;
   externalSubUserAgent: string;
   externalTrafficInformEnable: boolean;
+  externalTrafficInformInterval: number;
   externalTrafficInformURI: string;
   happLinkEnable: boolean;
   hasApiToken: boolean;
@@ -499,6 +501,7 @@ export interface Client {
   security: string;
   subId: string;
   tgId: number;
+  tlsDomain?: string;
   totalGB: number;
   trafficReset?: string;
   trafficResetDay?: number;
@@ -974,6 +977,7 @@ export interface Node {
   lastError: string;
   lastHeartbeat: number;
   latencyMs: number;
+  localOnlineCount?: number;
   memPct: number;
   name: string;
   netDown: number;

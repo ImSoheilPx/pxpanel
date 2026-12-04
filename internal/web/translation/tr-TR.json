@@ -1216,6 +1216,7 @@
       "editNode": "Düğümü Düzenle",
       "totalNodes": "Toplam Düğüm",
       "onlineNodes": "Çevrimiçi",
+      "localOnlineHint": "Düğüm yerel olarak {local} istemcinin çevrimiçi olduğunu bildiriyor — panele senkronize edilen {synced} sayısından daha fazla (alt düğüm istemcileri kendi GUID'leri altında sayılır).",
       "offlineNodes": "Çevrimdışı",
       "avgLatency": "Ortalama Gecikme",
       "name": "Ad",
@@ -2425,7 +2426,8 @@
           "nft": "nftables kurulu değil; tünelin NAT kuralları için gerekli",
           "ipv6": "Eş başına IPv6 çıkışı çekirdek modunda henüz desteklenmiyor",
           "portForwarding": "İstemci başına port yönlendirme çekirdek modunda henüz desteklenmiyor",
-          "routeThroughXray": "routeThroughXray'in çekirdek modunda bir uygulaması yok; tüneli çıkış yolu olmadan bırakır"
+          "routeThroughXray": "routeThroughXray'in çekirdek modunda bir uygulaması yok; tüneli çıkış yolu olmadan bırakır",
+          "listenAddress": "Çekirdek modu yapılandırılan dinleme adresine bağlanamıyor; adresi temizleyin veya joker adres kullanın"
         },
         "kernelMode": "Çekirdek modu",
         "kernelModeHint": "Bu inbound'u yerleşik kullanıcı alanı yığını yerine AmneziaWG çekirdek modülünde çalıştırır. Özellikle yüksek gecikmeli bağlantılarda genellikle daha hızlıdır, ancak Xray yönlendirmesi, sniffing, IPv6 ve port yönlendirme eşlerine uygulanmaz. Sunucuda AmneziaWG çekirdek modülü ve amneziawg-tools gerekir."

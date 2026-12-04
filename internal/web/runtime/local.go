@@ -132,6 +132,23 @@ func (l *Local) AddInbound(_ context.Context, ib *model.Inbound) error {
 	return err
 }
 
+// CheckAddInbound preflights an inbound's rendered Xray config against the
+// core API's message-size limit before the live handler is replaced: a body
+// that cannot fit the API message is refused here so the save keeps the old
+// handler serving and asks for a restart instead of dropping every user
+// (upstream 22ffae30). Non-Xray protocols carry no rendered config.
+func (l *Local) CheckAddInbound(_ context.Context, ib *model.Inbound) error {
+	switch ib.Protocol {
+	case model.MTProto, model.AmneziaWG, model.TUIC:
+		return nil
+	}
+	body, err := json.MarshalIndent(ib.GenXrayInboundConfig(), "", "  ")
+	if err != nil {
+		return err
+	}
+	return xray.CheckAddInbound(body)
+}
+
 func (l *Local) DelInbound(_ context.Context, ib *model.Inbound) error {
 	if ib.Protocol == model.MTProto {
 		mtproto.GetManager().Remove(ib.Id)

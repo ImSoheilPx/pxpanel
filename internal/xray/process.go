@@ -406,6 +406,31 @@ func (p *Process) GetOnlineClients() []string {
 	return out
 }
 
+// GetNodeOnlineTreeEmails returns the deduplicated emails one direct remote
+// node reported across its whole subtree (every GUID key in its tree), or nil
+// when the node has no report. The Nodes page uses it to surface a node-local
+// online count that can legitimately exceed the merged attribution.
+func (p *Process) GetNodeOnlineTreeEmails(nodeID int) []string {
+	p.onlineMu.RLock()
+	defer p.onlineMu.RUnlock()
+	tree, ok := p.nodeOnlineTrees[nodeID]
+	if !ok || len(tree) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, 16)
+	out := make([]string, 0, 16)
+	for _, emails := range tree {
+		for _, email := range emails {
+			if _, dup := seen[email]; dup {
+				continue
+			}
+			seen[email] = struct{}{}
+			out = append(out, email)
+		}
+	}
+	return out
+}
+
 // GetLocalOnlineClients returns a copy of the emails online on THIS panel's own
 // xray within the grace window. The service layer keys these under the panel's
 // own GUID when assembling the per-node online view.
