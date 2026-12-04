@@ -33,6 +33,7 @@ const (
 func mtprotoServed(secret string) string {
 	return model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(secret), "")
 }
+
 func seedClientTraffic(t *testing.T, inboundId int, email string, enable bool) {
 	t.Helper()
 	row := xray.ClientTraffic{InboundId: inboundId, Email: email, Enable: enable}
