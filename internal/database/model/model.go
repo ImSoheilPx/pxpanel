@@ -913,12 +913,6 @@ func HealMtprotoClientSecrets(settings string) (string, bool) {
 		}
 		secret, _ := client["secret"].(string)
 		middle := mtprotoSecretMiddle(secret)
-		if domain := MtprotoSecretDomain(secret); domain != "" {
-			if existing, _ := client["tlsDomain"].(string); strings.TrimSpace(existing) == "" {
-				client["tlsDomain"] = domain
-				changed = true
-			}
-		}
 		_ = defaultDomain
 		if secret != middle {
 			client["secret"] = middle

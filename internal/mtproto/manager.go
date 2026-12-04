@@ -228,16 +228,11 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 		}
 		// The stored secret is the canonical 32-hex value (or a legacy blob);
 		// the serving entry derives the FakeTLS blob from the client's
-		// identity middle and its fronting domain: the client's tlsDomain,
-		// else the domain a legacy blob embeds in its own tail, else the
-		// inbound-level fakeTlsDomain, else the default host.
-		domain := strings.TrimSpace(c.TlsDomain)
-		if domain == "" {
-			domain = strings.TrimSpace(model.MtprotoSecretDomain(c.Secret))
-		}
-		if domain == "" {
-			domain = strings.TrimSpace(parsed.FakeTlsDomain)
-		}
+		// identity middle and the inbound-level fakeTlsDomain (the only
+		// domain control the form exposes — a stale per-client tlsDomain
+		// must never silently move the fronting host away from the share
+		// link), else the default host.
+		domain := strings.TrimSpace(parsed.FakeTlsDomain)
 		blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(c.Secret), domain)
 		entry := SecretEntry{Name: c.Email, Secret: blob, AdTag: tag}
 		if c.TotalGB > 0 {

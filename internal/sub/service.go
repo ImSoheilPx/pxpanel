@@ -1318,11 +1318,9 @@ func (s *SubService) genMtprotoLink(inbound *model.Inbound, email string) string
 	if !ok || resolved.Secret == "" {
 		return ""
 	}
-	domain := strings.TrimSpace(resolved.TlsDomain)
-	if domain == "" {
-		domain = mtprotoInboundDomain(inbound.Settings)
-	}
-	blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(resolved.Secret), domain)
+	// The inbound-level fakeTlsDomain is the single domain authority: the
+	// served blob and the link must always front the same host.
+	blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(resolved.Secret), mtprotoInboundDomain(inbound.Settings))
 	endpoints := s.advertisedEndpoints(inbound)
 	links := make([]string, 0, len(endpoints))
 	for _, endpoint := range endpoints {

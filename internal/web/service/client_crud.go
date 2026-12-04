@@ -514,14 +514,6 @@ func (s *ClientService) fillProtocolDefaultsAgainstExisting(c *model.Client, ib 
 		if c.Secret == "" {
 			c.Secret = model.GenerateMtprotoSecret()
 		} else {
-			// A legacy FakeTLS blob embeds the fronting domain in its tail;
-			// preserving it into TlsDomain keeps the derived serving blob
-			// fronting the same host after the normalisation below.
-			if c.TlsDomain == "" {
-				if embedded := model.MtprotoSecretDomain(c.Secret); embedded != "" {
-					c.TlsDomain = embedded
-				}
-			}
 			// Normalise every shape (legacy FakeTLS blobs, values carried
 			// over from other planes) to the canonical 32-hex form — the
 			// one @MTProxybot accepts for proxy registration.

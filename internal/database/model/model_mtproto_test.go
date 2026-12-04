@@ -118,8 +118,9 @@ func TestHealMtprotoClientSecrets(t *testing.T) {
 		t.Fatal("expected no change for already-canonical client secrets")
 	}
 
-	// A legacy FakeTLS blob reduces to its middle and its embedded domain is
-	// preserved into tlsDomain (per-client domain fronting survives).
+	// A legacy FakeTLS blob reduces to its middle; the fronting domain stays
+	// the inbound-level fakeTlsDomain (a stale per-client tlsDomain must
+	// never silently move the host away from the share link).
 	own := "ee00112233445566778899aabbccddeeff" + hex.EncodeToString([]byte("b.com"))
 	in3 := `{"fakeTlsDomain":"a.com","clients":[{"email":"y","secret":"` + own + `"}]}`
 	out3, changed3 := HealMtprotoClientSecrets(in3)
@@ -134,11 +135,12 @@ func TestHealMtprotoClientSecrets(t *testing.T) {
 	if got := client3["secret"].(string); got != "00112233445566778899aabbccddeeff" {
 		t.Fatalf("legacy blob must reduce to its middle, got %q", got)
 	}
-	if got := client3["tlsDomain"].(string); got != "b.com" {
-		t.Fatalf("the embedded domain must be preserved into tlsDomain, got %q", got)
+	if _, ok := client3["tlsDomain"]; ok {
+		t.Fatalf("the heal must not write tlsDomain, got %q", client3["tlsDomain"])
 	}
 
-	// A client that already carries tlsDomain keeps it.
+	// A client that already carries a (stale) tlsDomain keeps the field as
+	// data but the heal leaves it untouched.
 	in4 := `{"fakeTlsDomain":"a.com","clients":[{"email":"z","secret":"` + own + `","tlsDomain":"c.com"}]}`
 	out4, _ := HealMtprotoClientSecrets(in4)
 	var parsed4 map[string]any
