@@ -2,6 +2,8 @@ package service
 
 import (
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -14,7 +16,13 @@ import (
 // renderer's Protocol switch skips. The switch lives in internal/sub — this
 // reads the source, so the two cannot drift silently.
 func TestSubBalancerJSONIncapableProtocolsMatchRenderer(t *testing.T) {
-	source, err := os.ReadFile("../sub/json_service.go")
+	// Resolve the renderer source relative to this test file: a CWD-relative
+	// path breaks wherever the suite is invoked from another directory.
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Skip("renderer source unavailable: no caller frame")
+	}
+	source, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "sub", "json_service.go"))
 	if err != nil {
 		t.Skipf("renderer source unavailable: %v", err)
 	}

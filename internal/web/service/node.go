@@ -1203,11 +1203,14 @@ func (s *NodeService) BumpNodeSnapshotRevision(nodeID int) {
 // (edited, disabled/enabled, deleted): the push baseline is stale, so the next
 // poll must do a full merge regardless of what the node reports.
 func resetNodeSnapshotRevision(nodeID int) {
-	if nodeID <= 0 {
-		return
-	}
 	nodeSnapshotRevMu.Lock()
 	defer nodeSnapshotRevMu.Unlock()
+	if nodeID <= 0 {
+		// A non-id resets every tracked revision: tests share the process-wide
+		// map, and a stale bump from an earlier test must not leak forward.
+		nodeSnapshotRevisions = map[int]int64{}
+		return
+	}
 	delete(nodeSnapshotRevisions, nodeID)
 }
 
