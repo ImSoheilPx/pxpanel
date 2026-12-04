@@ -192,11 +192,11 @@ func diagnoseSubBalancer(b *model.SubBalancer, byID map[int]*model.Inbound, clie
 	if len(closedHosts) > 0 {
 		problems = append(problems, SubBalancerProblem{Code: SubBalancerProblemHostsExcluded, InboundIds: closedHosts})
 	}
-	// no_members fires when nothing contributes. A fully-unknown id list is
-	// the one exception: unknown_inbound alone is the actionable code there,
-	// and duplicating it would shadow it
+	// no_members fires when nothing contributes. The one exception is an id
+	// list that is ENTIRELY unknown: unknown_inbound alone is the actionable
+	// code there, and duplicating it would shadow it
 	// (TestLoadBalancerMemberInboundsToleratesUnknownIDs).
-	if contributing == 0 && len(unknown) == 0 {
+	if contributing == 0 && len(unknown) < len(b.InboundIds) {
 		problems = append(problems, SubBalancerProblem{Code: SubBalancerProblemNoMembers})
 	}
 	return problems

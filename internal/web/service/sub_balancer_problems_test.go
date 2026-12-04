@@ -22,7 +22,7 @@ func TestSubBalancerJSONIncapableProtocolsMatchRenderer(t *testing.T) {
 	if !ok {
 		t.Skip("renderer source unavailable: no caller frame")
 	}
-	source, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "sub", "json_service.go"))
+	source, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "..", "sub", "json_service.go"))
 	if err != nil {
 		t.Skipf("renderer source unavailable: %v", err)
 	}

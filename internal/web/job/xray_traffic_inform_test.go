@@ -14,13 +14,12 @@ import (
 	"testing"
 	"time"
 
-	pxpanelLogger "github.com/ImSoheilPx/pxpanel/internal/logger"
-	logging "github.com/op/go-logging"
-
 	"github.com/ImSoheilPx/pxpanel/internal/database"
 	"github.com/ImSoheilPx/pxpanel/internal/database/dbtest"
 	"github.com/ImSoheilPx/pxpanel/internal/database/model"
+	pxpanelLogger "github.com/ImSoheilPx/pxpanel/internal/logger"
 	"github.com/ImSoheilPx/pxpanel/internal/xray"
+	logging "github.com/op/go-logging"
 )
 
 // testInformHealthy is the flip switch the fault-injection receiver serves.
