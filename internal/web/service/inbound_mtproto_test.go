@@ -94,6 +94,8 @@ func TestNormalizeMtprotoXrayPort(t *testing.T) {
 	}
 }
 
+const hexTailExample = "6578616d706c652e636f6d" // hex("example.com")
+
 func TestFillProtocolDefaultsMtproto(t *testing.T) {
 	cs := &ClientService{}
 	ib := &model.Inbound{Protocol: model.MTProto, Settings: `{"fakeTlsDomain":"example.com"}`}
@@ -102,30 +104,53 @@ func TestFillProtocolDefaultsMtproto(t *testing.T) {
 	if err := cs.fillProtocolDefaults(c, ib); err != nil {
 		t.Fatal(err)
 	}
-	// The canonical client secret is the 32-hex value @MTProxybot accepts.
-	if len(c.Secret) != 32 {
-		t.Fatalf("mtproto client should get a canonical 32-hex secret, got %q", c.Secret)
+	// A generated client secret is stored as the full FakeTLS blob over a
+	// fresh middle, fronted by the inbound's domain.
+	middle, err := hex.DecodeString(model.MtprotoClientMiddle(c.Secret))
+	if err != nil || len(middle) != 16 {
+		t.Fatalf("the generated secret must carry a 16-byte middle, got %q", c.Secret)
 	}
-	if _, err := hex.DecodeString(c.Secret); err != nil {
-		t.Fatalf("the generated secret must be hex: %v", err)
+	if c.Secret != model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(c.Secret), "example.com") {
+		t.Fatalf("the generated secret must be the inbound-fronted blob, got %q", c.Secret)
 	}
 
-	// A legacy FakeTLS blob reduces to its canonical middle.
-	pre := &model.Client{Email: "v", Secret: "ee00112233445566778899aabbccddeeff" + hex.EncodeToString([]byte("example.com"))}
+	// A value the operator provides keeps its middle verbatim: a full blob
+	// fronted by the same domain is stored unchanged.
+	const blobExample = "ee00112233445566778899aabbccddeeff" + hexTailExample
+	pre := &model.Client{Email: "v", Secret: blobExample}
 	if err := cs.fillProtocolDefaults(pre, ib); err != nil {
 		t.Fatal(err)
 	}
-	if pre.Secret != "00112233445566778899aabbccddeeff" {
-		t.Fatalf("a legacy blob must reduce to its middle, got %q", pre.Secret)
+	if pre.Secret != blobExample {
+		t.Fatalf("a provided blob fronting the inbound's domain must be kept, got %q", pre.Secret)
 	}
 
-	// Any other client gets a valid canonical secret too.
+	// The operator's flow of pasting "ee"+middle (no tail) gains the
+	// inbound's domain tail without touching the middle.
+	prefixed := &model.Client{Email: "t", Secret: "ee00112233445566778899aabbccddeeff"}
+	if err := cs.fillProtocolDefaults(prefixed, ib); err != nil {
+		t.Fatal(err)
+	}
+	if prefixed.Secret != "ee00112233445566778899aabbccddeeff"+hexTailExample {
+		t.Fatalf("an ee-prefixed middle must gain the inbound's tail, got %q", prefixed.Secret)
+	}
+
+	// An unparseable value is rejected, never replaced.
+	garbage := &model.Client{Email: "g", Secret: "eepreset"}
+	if err := cs.fillProtocolDefaults(garbage, ib); err == nil {
+		t.Fatal("an unparseable secret must be rejected, not replaced")
+	}
+
+	// Any other client gets a valid serving secret too.
 	c2 := &model.Client{Email: "w"}
 	if err := cs.fillProtocolDefaults(c2, &model.Inbound{Protocol: model.MTProto, Settings: `{}`}); err != nil {
 		t.Fatal(err)
 	}
-	if len(c2.Secret) != 32 {
-		t.Fatalf("a domainless inbound still mints a canonical secret, got %q", c2.Secret)
+	if model.MtprotoClientMiddle(c2.Secret) == "" {
+		t.Fatalf("a domainless inbound still mints a usable secret, got %q", c2.Secret)
+	}
+	if want := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(c2.Secret), ""); want != c2.Secret {
+		t.Fatalf("a domainless inbound falls back to the default fronting host, got %q want %q", c2.Secret, want)
 	}
 }
 
@@ -143,10 +168,9 @@ func TestNormalizeMtprotoSecretHealsClients(t *testing.T) {
 	}
 	clients := parsed["clients"].([]any)
 	got := clients[0].(map[string]any)["secret"].(string)
-	if len(got) != 32 {
-		t.Fatalf("client secret should heal to the canonical 32-hex middle, got %q", got)
-	}
-	if _, err := hex.DecodeString(got); err != nil {
-		t.Fatalf("healed secret must be hex: %v", err)
+	// The heal normalises shapes but never mints identities: an empty
+	// client secret stays empty for the save path to fill.
+	if got != "" {
+		t.Fatalf("the heal must leave an empty client secret empty, got %q", got)
 	}
 }

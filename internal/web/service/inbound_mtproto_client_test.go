@@ -23,7 +23,7 @@ func TestClientCrudMtprotoAppliesImmediately(t *testing.T) {
 		Listen:   "",
 		Port:     46201,
 		Protocol: model.MTProto,
-		Settings: `{"clients":[{"email":"first","secret":"` + mtprotoTestSecretA + `","enable":true}]}`,
+		Settings: `{"fakeTlsDomain":"a.com","clients":[{"email":"first","secret":"` + mtprotoTestSecretA + `","enable":true}]}`,
 	})
 	if err != nil {
 		t.Fatalf("AddInbound: %v", err)
@@ -34,7 +34,7 @@ func TestClientCrudMtprotoAppliesImmediately(t *testing.T) {
 	t.Run("add client rewrites the served config", func(t *testing.T) {
 		payload := &model.Inbound{
 			Id:       created.Id,
-			Settings: `{"clients":[{"email":"second","secret":"` + mtprotoTestSecretB + `","enable":true}]}`,
+			Settings: `{"fakeTlsDomain":"a.com","clients":[{"email":"second","secret":"` + mtprotoTestSecretB + `","enable":true}]}`,
 		}
 		needRestart, err := clientSvc.AddInboundClient(inboundSvc, payload)
 		if err != nil {

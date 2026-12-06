@@ -34,7 +34,7 @@ func TestUpdateInboundMtprotoUnchangedDoesNotRestart(t *testing.T) {
 
 	seedInboundConflict(t, "mt-apply", "", 46101, model.MTProto,
 		"",
-		`{"clients":[`+
+		`{"fakeTlsDomain":"a.com","clients":[`+
 			`{"email":"mtga","secret":"`+mtprotoTestSecretA+`","enable":true},`+
 			`{"email":"mtgb","secret":"`+mtprotoTestSecretB+`","enable":true}]}`)
 	seeded := loadInboundByTag(t, "mt-apply")

@@ -15,7 +15,7 @@ func TestDesiredMtprotoInstancesFiltersDepleted(t *testing.T) {
 
 	seedInboundConflict(t, "mt-desired", "", 46001, model.MTProto,
 		"",
-		`{"clients":[`+
+		`{"fakeTlsDomain":"a.com","clients":[`+
 			`{"email":"alice","secret":"`+mtprotoTestSecretA+`","enable":true},`+
 			`{"email":"bob","secret":"`+mtprotoTestSecretB+`","enable":true},`+
 			`{"email":"carol","secret":"`+mtprotoTestSecretC+`","enable":false}]}`)
@@ -26,14 +26,14 @@ func TestDesiredMtprotoInstancesFiltersDepleted(t *testing.T) {
 
 	seedInboundConflict(t, "mt-all-depleted", "", 46002, model.MTProto,
 		"",
-		`{"clients":[{"email":"dave","secret":"`+mtprotoTestSecretA+`","enable":true}]}`)
+		`{"fakeTlsDomain":"a.com","clients":[{"email":"dave","secret":"`+mtprotoTestSecretA+`","enable":true}]}`)
 	depleted := loadInboundByTag(t, "mt-all-depleted")
 	seedClientTraffic(t, depleted.Id, "dave", false)
 
 	nodeID := 5
 	seedInboundConflictNode(t, "mt-node-owned", "", 46003, model.MTProto,
 		"",
-		`{"clients":[{"email":"erin","secret":"`+mtprotoTestSecretB+`","enable":true}]}`,
+		`{"fakeTlsDomain":"a.com","clients":[{"email":"erin","secret":"`+mtprotoTestSecretB+`","enable":true}]}`,
 		&nodeID)
 
 	instances, err := svc.DesiredMtprotoInstances()

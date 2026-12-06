@@ -27,11 +27,11 @@ const (
 )
 
 // mtprotoServed returns the FakeTLS blob the runtime derives for a client
-// secret when the inbound sets no fakeTlsDomain: the middle plus the default
-// fronting host. With the inbound-level domain as the only authority the
-// share link and the served blob always agree.
+// secret under the test fixtures' inbound: the middle verbatim, fronted by
+// the fixtures' fakeTlsDomain ("a.com"). The stored value, the share link
+// and the served mtg config are all this same blob.
 func mtprotoServed(secret string) string {
-	return model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(secret), "")
+	return model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(secret), "a.com")
 }
 
 func seedClientTraffic(t *testing.T, inboundId int, email string, enable bool) {
