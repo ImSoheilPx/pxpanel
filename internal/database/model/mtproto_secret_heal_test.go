@@ -25,15 +25,14 @@ func TestMtprotoClientMiddle(t *testing.T) {
 		t.Fatalf("dd blob must reduce to its middle, got %q", got)
 	}
 
-	// Free-form and odd-length secrets mint a fresh canonical middle.
-	for _, garbage := range []string{"eepreset", "zz", ""} {
-		got := MtprotoClientMiddle(garbage)
-		if len(got) != 32 {
-			t.Fatalf("garbage %q must mint a fresh 32-hex middle, got %q", garbage, got)
-		}
-		if _, err := hex.DecodeString(got); err != nil {
-			t.Fatalf("fresh middle must be hex, got %q", got)
-		}
+	// Free-form and odd-length values carry no extractable middle: the
+	// extractor reports "" and the save path rejects them — the panel never
+	// silently mints a replacement for a value the operator typed.
+	if got := MtprotoClientMiddle("eepreset"); got != "" {
+		t.Fatalf("free-form text must yield no middle, got %q", got)
+	}
+	if got := MtprotoClientMiddle("ee0011"); got != "" {
+		t.Fatalf("a too-short value must yield no middle, got %q", got)
 	}
 }
 

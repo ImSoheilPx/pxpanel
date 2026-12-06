@@ -1064,7 +1064,7 @@
       "amneziaWgConfig": "AmneziaWG Yapılandırması",
       "tuicConfig": "TUIC Yapılandırması (Clash)",
       "mtprotoSecret": "MTProto sırrı",
-      "mtprotoSecretHint": "İstemcinin FakeTLS sırrı. Değiştirmek için yeniden oluşturun.",
+      "mtprotoSecretHint": "İstemcinin FakeTLS sırrı. 32 haneli hex orta değeri veya tam ee sırrını yapıştırın — orta değer korunur ve fronting domain'i inbound ayarını izler. Değiştirmek için yeniden oluşturun.",
       "mtprotoAdTag": "Reklam etiketi (sponsorlu kanal)",
       "mtprotoAdTagHint": "Telegram proxy kaydından alınan isteğe bağlı 32 karakterlik onaltılık etiket. Ayarlandığında bu istemci Telegram ara proxy'leri üzerinden yönlendirilir ve sohbet listesinin en üstünde sponsorlu bir kanal görünür.",
       "hostRuleOverride": "Host kuralı geçersiz kılma",

@@ -511,13 +511,20 @@ func (s *ClientService) fillProtocolDefaultsAgainstExisting(c *model.Client, ib 
 			c.Auth = strings.ReplaceAll(uuid.NewString(), "-", "")
 		}
 	case model.MTProto:
+		domain := mtprotoDomainFromSettings(ib.Settings)
 		if c.Secret == "" {
-			c.Secret = model.GenerateMtprotoSecret()
+			c.Secret = model.MtprotoFakeTLSBlob(model.GenerateMtprotoSecret(), domain)
 		} else {
-			// Normalise every shape (legacy FakeTLS blobs, values carried
-			// over from other planes) to the canonical 32-hex form — the
-			// one @MTProxybot accepts for proxy registration.
-			c.Secret = model.MtprotoClientMiddle(c.Secret)
+			// Store exactly what the operator meant: the middle comes
+			// verbatim from the provided value (bare 32-hex, ee-prefixed
+			// with or without a tail, dd) and only the FakeTLS wrapper is
+			// (re)built around the inbound's domain. An unparseable value
+			// is rejected — never silently replaced.
+			normalized, err := model.MtprotoNormalizeClientSecret(c.Secret, domain)
+			if err != nil {
+				return err
+			}
+			c.Secret = normalized
 		}
 	case model.TUIC:
 		if err := tuic.ValidateRelayEmail(c.Email); err != nil {
@@ -531,6 +538,18 @@ func (s *ClientService) fillProtocolDefaultsAgainstExisting(c *model.Client, ib 
 		}
 	}
 	return nil
+}
+
+// mtprotoDomainFromSettings reads the inbound-level FakeTLS fronting domain —
+// the single domain authority for every client secret stored on that inbound.
+func mtprotoDomainFromSettings(settings string) string {
+	var parsed struct {
+		FakeTlsDomain string `json:"fakeTlsDomain"`
+	}
+	if err := json.Unmarshal([]byte(settings), &parsed); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(parsed.FakeTlsDomain)
 }
 
 func clientWithInboundFlow(c model.Client, ib *model.Inbound) model.Client {

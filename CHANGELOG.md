@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.29
+
+- MTProto client secrets are now stored as the full FakeTLS blob (`ee` + middle + fronting domain) — the value shown in the client's Credentials tab is exactly what the share link and the serving core use. Pasting a bare 32-hex middle or an `ee`-prefixed value keeps the middle verbatim (the fronting domain follows the inbound's FakeTLS domain setting); the panel never silently regenerates a secret you provided, and an unparseable value is rejected with a clear error instead of being replaced.
+- Version bumped to 1.0.29.
+
 ## 1.0.27
 
 - GitHub release notes are now a short summary; historical release pages were rewritten to match.

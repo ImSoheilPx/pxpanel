@@ -1306,10 +1306,11 @@ func (s *SubService) genAmneziaWGLink(inbound *model.Inbound, email string) stri
 }
 
 // genMtprotoLink builds one Telegram link per advertised endpoint with the
-// client's derived FakeTLS secret: the canonical stored value is the 32-hex
-// middle (the form @MTProxybot accepts), and the link carries the full
-// ee-prefixed + domain blob the serving mtg sidecar accepts. It omits remarks
-// because lenient parsers fold a fragment into the last query value.
+// client's stored FakeTLS secret: the stored value is the full
+// "ee"+middle+domain blob (the middle is the form @MTProxybot accepts), and
+// the link carries exactly the bytes the serving mtg sidecar accepts. It
+// omits remarks because lenient parsers fold a fragment into the last query
+// value.
 func (s *SubService) genMtprotoLink(inbound *model.Inbound, email string) string {
 	if inbound.Protocol != model.MTProto {
 		return ""
@@ -1318,9 +1319,14 @@ func (s *SubService) genMtprotoLink(inbound *model.Inbound, email string) string
 	if !ok || resolved.Secret == "" {
 		return ""
 	}
-	// The inbound-level fakeTlsDomain is the single domain authority: the
-	// served blob and the link must always front the same host.
-	blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(resolved.Secret), mtprotoInboundDomain(inbound.Settings))
+	// The stored secret is the full FakeTLS blob; the link re-derives the
+	// same bytes the sidecar serves: the middle verbatim, fronted by the
+	// inbound-level fakeTlsDomain, else the tail the stored value embeds.
+	domain := mtprotoInboundDomain(inbound.Settings)
+	if domain == "" {
+		domain = model.MtprotoSecretDomain(resolved.Secret)
+	}
+	blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(resolved.Secret), domain)
 	endpoints := s.advertisedEndpoints(inbound)
 	links := make([]string, 0, len(endpoints))
 	for _, endpoint := range endpoints {

@@ -730,9 +730,11 @@ func mtprotoRandomMiddle() string {
 	return hex.EncodeToString(buf)
 }
 
-// mtprotoSecretMiddle returns the 16-byte random middle of an existing secret
-// when it is well-formed, otherwise a freshly generated one. Reusing the middle
-// keeps the secret stable when only the FakeTLS domain changes.
+// mtprotoSecretMiddle returns the 16-byte middle of an existing secret when
+// it is well-formed (a 32-hex value, optionally behind an "ee"/"dd" prefix),
+// otherwise "". Reusing the middle keeps the secret stable when only the
+// FakeTLS domain changes; callers decide what an empty result means — the
+// panel never silently replaces a secret the user supplied.
 func mtprotoSecretMiddle(secret string) string {
 	s := secret
 	if strings.HasPrefix(s, "ee") || strings.HasPrefix(s, "dd") {
@@ -744,16 +746,36 @@ func mtprotoSecretMiddle(secret string) string {
 			return mid
 		}
 	}
-	return mtprotoRandomMiddle()
+	return ""
 }
 
-// MtprotoClientMiddle normalises any stored client secret shape — the
-// canonical 32-hex value, a legacy FakeTLS blob (`ee`/`dd` prefix with the
-// domain tail), or free-form text — into the canonical 32-hex middle. The
+// MtprotoClientMiddle extracts the 16-byte middle from any stored client
+// secret shape — the bare 32-hex value or a FakeTLS blob (`ee`/`dd` prefix,
+// optional domain tail) — and returns "" for anything unparseable. The
 // middle is the client's identity: it is what @MTProxybot expects and what
-// the derived FakeTLS blob is built from.
+// the FakeTLS blob is built from.
 func MtprotoClientMiddle(secret string) string {
 	return mtprotoSecretMiddle(secret)
+}
+
+// MtprotoNormalizeClientSecret turns whatever the operator typed into the
+// stored serving form: the full FakeTLS blob "ee" + middle + hex(domain).
+// The middle is taken verbatim from the provided value — a bare 32-hex
+// secret, an "ee"-prefixed value with or without a domain tail, or a "dd"
+// value all keep their identity middle — and only the FakeTLS wrapper is
+// (re)built around the inbound-level domain. An empty input yields "" (the
+// caller generates); an unparseable value is an error, never a silent
+// replacement.
+func MtprotoNormalizeClientSecret(provided, domain string) (string, error) {
+	s := strings.TrimSpace(provided)
+	if s == "" {
+		return "", nil
+	}
+	middle := mtprotoSecretMiddle(s)
+	if middle == "" {
+		return "", fmt.Errorf("mtproto secret must be 32 hex characters, optionally prefixed with ee or dd")
+	}
+	return MtprotoFakeTLSBlob(middle, domain), nil
 }
 
 // ValidMtprotoClientSecret reports whether a stored client secret is usable:
@@ -886,11 +908,13 @@ func MtprotoSecretDomain(secret string) string {
 }
 
 // HealMtprotoClientSecrets normalises every client's secret in an mtproto
-// inbound's settings JSON to the canonical 32-hex middle — the form
-// @MTProxybot accepts. A legacy FakeTLS blob's embedded domain is preserved
-// by writing it into the client's tlsDomain when that field is empty, so the
-// derived serving blob fronts the same host. Returns the rewritten settings
-// and true when anything changed.
+// inbound's settings JSON to the stored serving form: the full FakeTLS blob
+// "ee" + middle + hex(domain), where the domain is the inbound-level
+// fakeTlsDomain, else the tail the value itself embeds, else the default
+// host. The middle is preserved verbatim — the panel never regenerates a
+// secret the operator stored — and values that carry no extractable middle
+// are left untouched for the save path to reject. Returns the rewritten
+// settings and true when anything changed.
 func HealMtprotoClientSecrets(settings string) (string, bool) {
 	if settings == "" {
 		return settings, false
@@ -912,10 +936,19 @@ func HealMtprotoClientSecrets(settings string) (string, bool) {
 			continue
 		}
 		secret, _ := client["secret"].(string)
+		if strings.TrimSpace(secret) == "" {
+			continue
+		}
 		middle := mtprotoSecretMiddle(secret)
-		_ = defaultDomain
-		if secret != middle {
-			client["secret"] = middle
+		if middle == "" {
+			continue
+		}
+		domain := defaultDomain
+		if domain == "" {
+			domain = MtprotoSecretDomain(secret)
+		}
+		if blob := MtprotoFakeTLSBlob(middle, domain); secret != blob {
+			client["secret"] = blob
 			changed = true
 		}
 	}
