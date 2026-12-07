@@ -33,7 +33,13 @@ func TestSyncMtprotoHealedClientSecrets(t *testing.T) {
 	if len(probe.Clients) != 1 || probe.Clients[0].Email == "" {
 		t.Fatalf("settings parse produced %v", probe)
 	}
-	if err := SyncMtprotoHealedClientSecrets(db, settings); err != nil {
+	// The production flow heals the settings first, then mirrors the healed
+	// values into the table: heal → sync.
+	healed, ok := HealMtprotoClientSecrets(settings)
+	if !ok {
+		t.Fatalf("the blob settings must heal, got %q", settings)
+	}
+	if err := SyncMtprotoHealedClientSecrets(db, healed); err != nil {
 		t.Fatalf("sync error: %v", err)
 	}
 	var got string
