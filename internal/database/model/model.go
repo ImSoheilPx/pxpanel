@@ -759,14 +759,16 @@ func MtprotoClientMiddle(secret string) string {
 }
 
 // MtprotoNormalizeClientSecret turns whatever the operator typed into the
-// stored serving form: the full FakeTLS blob "ee" + middle + hex(domain).
+// stored form: the bare 32-hex middle — exactly the value @MTProxybot
+// accepts for proxy registration ("It must contain 32 hex characters").
 // The middle is taken verbatim from the provided value — a bare 32-hex
 // secret, an "ee"-prefixed value with or without a domain tail, or a "dd"
-// value all keep their identity middle — and only the FakeTLS wrapper is
-// (re)built around the inbound-level domain. An empty input yields "" (the
+// value all keep their identity middle; the FakeTLS wrapper and domain are
+// derivation outputs the share link and the serving core build at read
+// time, never part of the stored credential. An empty input yields "" (the
 // caller generates); an unparseable value is an error, never a silent
 // replacement.
-func MtprotoNormalizeClientSecret(provided, domain string) (string, error) {
+func MtprotoNormalizeClientSecret(provided string) (string, error) {
 	s := strings.TrimSpace(provided)
 	if s == "" {
 		return "", nil
@@ -775,7 +777,7 @@ func MtprotoNormalizeClientSecret(provided, domain string) (string, error) {
 	if middle == "" {
 		return "", fmt.Errorf("mtproto secret must be 32 hex characters, optionally prefixed with ee or dd")
 	}
-	return MtprotoFakeTLSBlob(middle, domain), nil
+	return middle, nil
 }
 
 // ValidMtprotoClientSecret reports whether a stored client secret is usable:
@@ -908,13 +910,13 @@ func MtprotoSecretDomain(secret string) string {
 }
 
 // HealMtprotoClientSecrets normalises every client's secret in an mtproto
-// inbound's settings JSON to the stored serving form: the full FakeTLS blob
-// "ee" + middle + hex(domain), where the domain is the inbound-level
-// fakeTlsDomain, else the tail the value itself embeds, else the default
-// host. The middle is preserved verbatim — the panel never regenerates a
-// secret the operator stored — and values that carry no extractable middle
-// are left untouched for the save path to reject. Returns the rewritten
-// settings and true when anything changed.
+// inbound's settings JSON to the stored form: the bare 32-hex middle — the
+// value @MTProxybot accepts. The middle is preserved verbatim — the panel
+// never regenerates a secret the operator stored — and values that carry no
+// extractable middle are left untouched for the save path to reject. The
+// FakeTLS blob the link and the core serve is derived from the middle and
+// the inbound's fakeTlsDomain at read time. Returns the rewritten settings
+// and true when anything changed.
 func HealMtprotoClientSecrets(settings string) (string, bool) {
 	if settings == "" {
 		return settings, false
@@ -943,12 +945,8 @@ func HealMtprotoClientSecrets(settings string) (string, bool) {
 		if middle == "" {
 			continue
 		}
-		domain := defaultDomain
-		if domain == "" {
-			domain = MtprotoSecretDomain(secret)
-		}
-		if blob := MtprotoFakeTLSBlob(middle, domain); secret != blob {
-			client["secret"] = blob
+		if secret != middle {
+			client["secret"] = middle
 			changed = true
 		}
 	}

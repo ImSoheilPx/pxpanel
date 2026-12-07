@@ -247,7 +247,8 @@ func (s *InboundService) buildTargetClientFromSource(source model.Client, target
 	case model.Hysteria:
 		target.Auth = s.generateRandomCredential(targetProtocol)
 	case model.MTProto:
-		target.Secret = model.MtprotoFakeTLSBlob(model.GenerateMtprotoSecret(), mtprotoDomainFromSettings(targetInbound.Settings))
+		// The stored credential is the 32-hex middle (the @MTProxybot form).
+		target.Secret = model.GenerateMtprotoSecret()
 	case model.TUIC:
 		target.ID = uuid.NewString()
 		target.Password = s.generateRandomCredential(targetProtocol)

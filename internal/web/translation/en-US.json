@@ -1457,7 +1457,7 @@
       "amneziaWgConfig": "AmneziaWG config",
       "tuicConfig": "TUIC config (Clash)",
       "mtprotoSecret": "MTProto secret",
-      "mtprotoSecretHint": "The client's FakeTLS secret. Paste the 32-hex middle or the full ee secret — the middle is kept and the fronting domain follows the inbound. Regenerate to rotate it.",
+      "mtprotoSecretHint": "The client's MTProto secret: exactly 32 hex characters — the form @MTProxybot accepts for proxy registration. Paste any shape (with or without the ee prefix); the 32-hex identity is kept. The share link derives the ee-prefixed FakeTLS form automatically. Regenerate to rotate it.",
       "mtprotoAdTag": "Ad-tag (sponsored channel)",
       "mtprotoAdTagHint": "Optional 32-character hex tag from Telegram's proxy registration. When set, this client is routed through Telegram middle proxies and a sponsored channel appears at the top of their chat list.",
       "hostRuleOverride": "Host Rule Override",

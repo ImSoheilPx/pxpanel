@@ -26,10 +26,11 @@ const (
 	mtprotoTestSecretD = "ee303132333435363738393a3b3c3d3e3f6578616d706c652e636f6d"
 )
 
-// mtprotoServed returns the FakeTLS blob the runtime derives for a client
-// secret under the test fixtures' inbound: the middle verbatim, fronted by
-// the fixtures' fakeTlsDomain ("a.com"). The stored value, the share link
-// and the served mtg config are all this same blob.
+// mtprotoServed returns the FakeTLS blob the runtime derives for a client's
+// stored 32-hex middle under the test fixtures' inbound: the middle
+// verbatim, fronted by the fixtures' fakeTlsDomain ("a.com"). The stored
+// credential is the bare middle; the share link and the served mtg config
+// both carry this derived blob.
 func mtprotoServed(secret string) string {
 	return model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(secret), "a.com")
 }

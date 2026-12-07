@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.30
+
+- The MTProto client secret is stored as exactly 32 hex characters — the form @MTProxybot accepts for proxy registration. The Credentials tab shows that value and it can be pasted straight into the bot. The share link and the serving core derive the `ee`-prefixed FakeTLS form from it automatically; pasting a value that carries the `ee` prefix keeps the 32-hex identity and the panel never regenerates a secret you provided.
+- Version bumped to 1.0.30.
+
 ## 1.0.29
 
 - MTProto client secrets are now stored as the full FakeTLS blob (`ee` + middle + fronting domain) — the value shown in the client's Credentials tab is exactly what the share link and the serving core use. Pasting a bare 32-hex middle or an `ee`-prefixed value keeps the middle verbatim (the fronting domain follows the inbound's FakeTLS domain setting); the panel never silently regenerates a secret you provided, and an unparseable value is rejected with a clear error instead of being replaced.

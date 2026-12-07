@@ -763,10 +763,9 @@ func seedMtprotoSecretsToClients() error {
 			secret, _ := settings["secret"].(string)
 			secret = strings.TrimSpace(secret)
 			if secret == "" {
-				// The stored client secret is the full FakeTLS blob over a
-				// fresh middle; the inbound's domain is the fronting host.
-				fakeDomain, _ := settings["fakeTlsDomain"].(string)
-				secret = model.MtprotoFakeTLSBlob(model.GenerateMtprotoSecret(), strings.TrimSpace(fakeDomain))
+				// The stored client secret is the 32-hex middle — the form
+				// @MTProxybot accepts for proxy registration.
+				secret = model.GenerateMtprotoSecret()
 			}
 
 			email := mtprotoInboundClientEmail(inbound.Remark, usedEmails)
