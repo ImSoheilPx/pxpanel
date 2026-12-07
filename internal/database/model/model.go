@@ -929,8 +929,6 @@ func HealMtprotoClientSecrets(settings string) (string, bool) {
 	if !ok || len(clients) == 0 {
 		return settings, false
 	}
-	defaultDomain, _ := parsed["fakeTlsDomain"].(string)
-	defaultDomain = strings.TrimSpace(defaultDomain)
 	changed := false
 	for _, raw := range clients {
 		client, ok := raw.(map[string]any)
