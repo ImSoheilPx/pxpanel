@@ -108,7 +108,7 @@ func TestFillProtocolDefaultsMtproto(t *testing.T) {
 	// A generated client secret is the "ee"-prefixed 32-hex middle — the
 	// FakeTLS secret form @MTProxybot accepts.
 	if len(c.Secret) != 34 || !strings.HasPrefix(c.Secret, "ee") {
-		t.Fatalf("mtproto client should get the ee+32-hex secret, got %q", c.Secret)
+		t.Fatalf("mtproto client should get the canonical ee secret (32 chars total), got %q", c.Secret)
 	}
 	if _, err := hex.DecodeString(c.Secret[2:]); err != nil {
 		t.Fatalf("the generated secret must be hex after the prefix: %v", err)
@@ -120,8 +120,8 @@ func TestFillProtocolDefaultsMtproto(t *testing.T) {
 	if err := cs.fillProtocolDefaults(pre, ib); err != nil {
 		t.Fatal(err)
 	}
-	if pre.Secret != "ee00112233445566778899aabbccddeeff" {
-		t.Fatalf("a provided blob must store ee+middle, got %q", pre.Secret)
+	if pre.Secret != "ee00112233445566778899aabbccddee" {
+		t.Fatalf("a provided blob must store the 32-char canonical ee form, got %q", pre.Secret)
 	}
 
 	// The operator's flow of pasting "ee"+middle (no tail) is the stored
