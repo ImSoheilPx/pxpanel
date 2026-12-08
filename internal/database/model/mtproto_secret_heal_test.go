@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/hex"
+	"strings"
 	"testing"
 )
 
@@ -36,14 +37,14 @@ func TestMtprotoClientMiddle(t *testing.T) {
 	}
 }
 
-func TestGenerateMtprotoSecretIs32Hex(t *testing.T) {
-	// The @MTProxybot contract: exactly 32 hex characters.
+func TestGenerateMtprotoSecretIsEEPrefixed32Hex(t *testing.T) {
+	// The @MTProxybot FakeTLS contract: the ee prefix plus 32 hex characters.
 	got := GenerateMtprotoSecret()
-	if len(got) != 32 {
-		t.Fatalf("generated secret must be 32 chars, got %d (%q)", len(got), got)
+	if len(got) != 34 || !strings.HasPrefix(got, "ee") {
+		t.Fatalf("generated secret must be ee+32-hex, got %q", got)
 	}
-	if _, err := hex.DecodeString(got); err != nil {
-		t.Fatalf("generated secret must be hex, got %q", got)
+	if _, err := hex.DecodeString(got[2:]); err != nil {
+		t.Fatalf("generated secret must be hex after the prefix, got %q", got)
 	}
 }
 

@@ -232,7 +232,7 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 		// middle, fronted by the inbound-level fakeTlsDomain (the only
 		// domain control the form exposes), else the default host.
 		domain := strings.TrimSpace(parsed.FakeTlsDomain)
-		blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(c.Secret), domain)
+		blob := model.MtprotoServingSecret(c.Secret, domain)
 		entry := SecretEntry{Name: c.Email, Secret: blob, AdTag: tag}
 		if c.TotalGB > 0 {
 			entry.QuotaBytes = min(c.TotalGB, maxQuotaBytes)

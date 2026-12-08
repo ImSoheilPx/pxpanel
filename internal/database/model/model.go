@@ -723,6 +723,22 @@ func MtprotoFakeTLSBlob(middle, domain string) string {
 	return "ee" + middle + hex.EncodeToString([]byte(domain))
 }
 
+// MtprotoServingSecret returns the secret bytes the core and the share link
+// carry for a stored client value: a hex-extractable middle is re-fronted by
+// the inbound-level domain ("ee" + middle + hex(domain)); a value that is
+// already a valid mtg secret in another encoding (a base64 FakeTLS blob) is
+// served verbatim — mtg parses both encodings, and re-fronting a blob we
+// cannot decompose would corrupt it. Anything else yields "".
+func MtprotoServingSecret(stored, domain string) string {
+	if middle := mtprotoSecretMiddle(stored); middle != "" {
+		return MtprotoFakeTLSBlob(middle, domain)
+	}
+	if ValidMtprotoSecret(stored) {
+		return stored
+	}
+	return ""
+}
+
 func mtprotoRandomMiddle() string {
 	buf := make([]byte, 16)
 	if _, err := rand.Read(buf); err != nil {
@@ -775,6 +791,11 @@ func MtprotoNormalizeClientSecret(provided string) (string, error) {
 	}
 	middle := mtprotoSecretMiddle(s)
 	if middle == "" {
+		// A valid mtg secret in another encoding (a base64 FakeTLS blob)
+		// is kept verbatim — the core parses it as-is.
+		if ValidMtprotoSecret(s) {
+			return s, nil
+		}
 		return "", fmt.Errorf("mtproto secret must be 32 hex characters, optionally prefixed with ee or dd")
 	}
 	return "ee" + middle, nil
@@ -947,6 +968,8 @@ func HealMtprotoClientSecrets(settings string) (string, bool) {
 		}
 		middle := mtprotoSecretMiddle(secret)
 		if middle == "" {
+			// A base64-encoded FakeTLS blob is already a valid serving
+			// secret: leave it for the core to parse verbatim.
 			continue
 		}
 		if stored := "ee" + middle; secret != stored {

@@ -8,13 +8,13 @@ import (
 )
 
 func TestGenerateMtprotoSecretCanonical(t *testing.T) {
-	// The @MTProxybot contract: exactly 32 hex characters, nothing else.
+	// The @MTProxybot FakeTLS contract: the ee prefix plus 32 hex characters.
 	s := GenerateMtprotoSecret()
-	if len(s) != 32 {
-		t.Fatalf("generated secret must be 32 chars, got %d (%q)", len(s), s)
+	if len(s) != 34 || !strings.HasPrefix(s, "ee") {
+		t.Fatalf("generated secret must be ee+32-hex, got %q", s)
 	}
-	if _, err := hex.DecodeString(s); err != nil {
-		t.Fatalf("generated secret must be hex: %v", err)
+	if _, err := hex.DecodeString(s[2:]); err != nil {
+		t.Fatalf("generated secret must be hex after the prefix: %v", err)
 	}
 	// Two calls never collide.
 	if s == GenerateMtprotoSecret() {

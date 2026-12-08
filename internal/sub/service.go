@@ -1322,7 +1322,7 @@ func (s *SubService) genMtprotoLink(inbound *model.Inbound, email string) string
 	// derives the same FakeTLS bytes the sidecar serves: the middle
 	// verbatim, fronted by the inbound-level fakeTlsDomain, else the
 	// default host.
-	blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(resolved.Secret), mtprotoInboundDomain(inbound.Settings))
+	blob := model.MtprotoServingSecret(resolved.Secret, mtprotoInboundDomain(inbound.Settings))
 	endpoints := s.advertisedEndpoints(inbound)
 	links := make([]string, 0, len(endpoints))
 	for _, endpoint := range endpoints {
