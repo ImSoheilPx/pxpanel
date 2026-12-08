@@ -105,9 +105,9 @@ func TestFillProtocolDefaultsMtproto(t *testing.T) {
 	if err := cs.fillProtocolDefaults(c, ib); err != nil {
 		t.Fatal(err)
 	}
-	// A generated client secret is the "ee"-prefixed 32-hex middle — the
-	// FakeTLS secret form @MTProxybot accepts.
-	if len(c.Secret) != 34 || !strings.HasPrefix(c.Secret, "ee") {
+	// A generated client secret is the "ee"-prefixed 30-hex identity —
+	// exactly 32 characters in total, the secret @MTProxybot accepts.
+	if len(c.Secret) != 32 || !strings.HasPrefix(c.Secret, "ee") {
 		t.Fatalf("mtproto client should get the canonical ee secret (32 chars total), got %q", c.Secret)
 	}
 	if _, err := hex.DecodeString(c.Secret[2:]); err != nil {
