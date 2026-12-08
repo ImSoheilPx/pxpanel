@@ -1064,7 +1064,7 @@
       "amneziaWgConfig": "AmneziaWG Yapılandırması",
       "tuicConfig": "TUIC Yapılandırması (Clash)",
       "mtprotoSecret": "MTProto sırrı",
-      "mtprotoSecretHint": "İstemcinin MTProto sırrı: tam 32 hex karakter — @MTProxybot'un proxy kaydı için kabul ettiği biçim. Herhangi bir biçimde yapıştırın (ee önekiyle veya olmadan); 32 hex kimlik korunur. Paylaşım bağlantısı ee'li biçimi otomatik türetir. Değiştirmek için yeniden oluşturun.",
+      "mtprotoSecretHint": "İstemcinin MTProto sırrı: ee öneki artı 32 hex karakter — @MTProxybot'un FakeTLS proxy kaydı için kabul ettiği biçim (bot ee'den sonraki 32 hex'i okur). Herhangi bir biçimde yapıştırın (saf hex, domain kuyruklu veya kuyruksuz); kimlik korunur ve ee ile başlar. Paylaşım bağlantısı domain'i otomatik ekler. Değiştirmek için yeniden oluşturun.",
       "mtprotoAdTag": "Reklam etiketi (sponsorlu kanal)",
       "mtprotoAdTagHint": "Telegram proxy kaydından alınan isteğe bağlı 32 karakterlik onaltılık etiket. Ayarlandığında bu istemci Telegram ara proxy'leri üzerinden yönlendirilir ve sohbet listesinin en üstünde sponsorlu bir kanal görünür.",
       "hostRuleOverride": "Host kuralı geçersiz kılma",

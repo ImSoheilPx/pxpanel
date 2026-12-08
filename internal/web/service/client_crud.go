@@ -512,15 +512,16 @@ func (s *ClientService) fillProtocolDefaultsAgainstExisting(c *model.Client, ib 
 		}
 	case model.MTProto:
 		if c.Secret == "" {
-			// The stored credential is the 32-hex middle — the form
-			// @MTProxybot accepts for proxy registration.
+			// The stored credential is the "ee"-prefixed 32-hex middle —
+			// the FakeTLS secret form @MTProxybot accepts.
 			c.Secret = model.GenerateMtprotoSecret()
 		} else {
 			// Store exactly the identity the operator meant: the middle
 			// comes verbatim from the provided value (bare 32-hex,
-			// ee-prefixed with or without a tail, dd) — the FakeTLS wrapper
-			// the link and the core serve is derived at read time. An
-			// unparseable value is rejected — never silently replaced.
+			// ee-prefixed with or without a tail, dd) and keeps the ee
+			// prefix; the domain tail the link and the core serve is
+			// appended at read time. An unparseable value is rejected —
+			// never silently replaced.
 			normalized, err := model.MtprotoNormalizeClientSecret(c.Secret)
 			if err != nil {
 				return err

@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/ImSoheilPx/pxpanel/internal/database/model"
@@ -104,33 +105,33 @@ func TestFillProtocolDefaultsMtproto(t *testing.T) {
 	if err := cs.fillProtocolDefaults(c, ib); err != nil {
 		t.Fatal(err)
 	}
-	// A generated client secret is the bare 32-hex middle — the form
-	// @MTProxybot accepts for proxy registration.
-	if len(c.Secret) != 32 {
-		t.Fatalf("mtproto client should get a canonical 32-hex secret, got %q", c.Secret)
+	// A generated client secret is the "ee"-prefixed 32-hex middle — the
+	// FakeTLS secret form @MTProxybot accepts.
+	if len(c.Secret) != 34 || !strings.HasPrefix(c.Secret, "ee") {
+		t.Fatalf("mtproto client should get the ee+32-hex secret, got %q", c.Secret)
 	}
-	if _, err := hex.DecodeString(c.Secret); err != nil {
-		t.Fatalf("the generated secret must be hex: %v", err)
+	if _, err := hex.DecodeString(c.Secret[2:]); err != nil {
+		t.Fatalf("the generated secret must be hex after the prefix: %v", err)
 	}
 
 	// A value the operator provides keeps its middle verbatim: a full blob
-	// reduces to its 32-hex middle.
+	// stores ee+middle (the domain tail is a read-time derivation).
 	pre := &model.Client{Email: "v", Secret: "ee00112233445566778899aabbccddeeff" + hexTailExample}
 	if err := cs.fillProtocolDefaults(pre, ib); err != nil {
 		t.Fatal(err)
 	}
-	if pre.Secret != "00112233445566778899aabbccddeeff" {
-		t.Fatalf("a provided blob must store its middle, got %q", pre.Secret)
+	if pre.Secret != "ee00112233445566778899aabbccddeeff" {
+		t.Fatalf("a provided blob must store ee+middle, got %q", pre.Secret)
 	}
 
-	// The operator's flow of pasting "ee"+middle (no tail) stores the same
-	// middle — the ee wrapper is a derivation output, never stored.
+	// The operator's flow of pasting "ee"+middle (no tail) is the stored
+	// form itself — kept verbatim.
 	prefixed := &model.Client{Email: "t", Secret: "ee00112233445566778899aabbccddeeff"}
 	if err := cs.fillProtocolDefaults(prefixed, ib); err != nil {
 		t.Fatal(err)
 	}
-	if prefixed.Secret != "00112233445566778899aabbccddeeff" {
-		t.Fatalf("an ee-prefixed middle must store the middle, got %q", prefixed.Secret)
+	if prefixed.Secret != "ee00112233445566778899aabbccddeeff" {
+		t.Fatalf("an ee-prefixed middle is kept verbatim, got %q", prefixed.Secret)
 	}
 
 	// An unparseable value is rejected, never replaced.
@@ -144,8 +145,8 @@ func TestFillProtocolDefaultsMtproto(t *testing.T) {
 	if err := cs.fillProtocolDefaults(c2, &model.Inbound{Protocol: model.MTProto, Settings: `{}`}); err != nil {
 		t.Fatal(err)
 	}
-	if len(c2.Secret) != 32 {
-		t.Fatalf("a domainless inbound still mints a canonical secret, got %q", c2.Secret)
+	if len(c2.Secret) != 34 || !strings.HasPrefix(c2.Secret, "ee") {
+		t.Fatalf("a domainless inbound still mints the ee+middle secret, got %q", c2.Secret)
 	}
 }
 

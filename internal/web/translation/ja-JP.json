@@ -1064,7 +1064,7 @@
       "amneziaWgConfig": "AmneziaWG 設定",
       "tuicConfig": "TUIC 設定 (Clash)",
       "mtprotoSecret": "MTProto シークレット",
-      "mtprotoSecretHint": "このクライアントの MTProto シークレット: 正確に 32 文字の 16 進数 — @MTProxybot がプロキシ登録に受け付ける形式です。ee 接頭辞の有無にかかわらず貼り付けてください。32 桁の ID は保持されます。共有リンクは ee 付き形式を自動生成します。変更するには再生成します。",
+      "mtprotoSecretHint": "このクライアントの MTProto シークレット: ee 接頭辞 + 32 文字の 16 進数 — @MTProxybot が FakeTLS プロキシ登録に受け付ける形式です（ボットは ee の後の 32 桁を読みます）。任意の形式を貼り付けてください（裸の hex、ドメイン末尾の有無にかかわらず）。ID は保持され ee で始まります。共有リンクはドメインを自動付加します。変更するには再生成します。",
       "mtprotoAdTag": "広告タグ（スポンサーチャンネル）",
       "mtprotoAdTagHint": "Telegram のプロキシ登録で取得する任意の 32 文字の 16 進数タグ。設定すると、このクライアントは Telegram の中間プロキシ経由でルーティングされ、スポンサーチャンネルがチャット一覧の先頭に表示されます。",
       "hostRuleOverride": "ホストルールのオーバーライド",

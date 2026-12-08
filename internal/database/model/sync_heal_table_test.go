@@ -46,7 +46,7 @@ func TestSyncMtprotoHealedClientSecrets(t *testing.T) {
 	if err := db.Raw("select secret from clients where email = 'hgqx3p5vfm'").Scan(&got).Error; err != nil {
 		t.Fatal(err)
 	}
-	if got != "00112233445566778899aabbccddeef1" {
-		t.Fatalf("table row not healed to the bare middle, got %q", got)
+	if got != "ee00112233445566778899aabbccddeef1" {
+		t.Fatalf("table row not healed to ee+middle, got %q", got)
 	}
 }

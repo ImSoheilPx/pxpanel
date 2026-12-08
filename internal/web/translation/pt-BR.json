@@ -1064,7 +1064,7 @@
       "amneziaWgConfig": "Configuração do AmneziaWG",
       "tuicConfig": "Configuração do TUIC (Clash)",
       "mtprotoSecret": "Segredo MTProto",
-      "mtprotoSecretHint": "O segredo MTProto do cliente: exatamente 32 caracteres hex — a forma que o bot @MTProxybot aceita para registrar o proxy. Cole qualquer forma (com ou sem o prefixo ee); a identidade de 32 hex é preservada. O link de assinatura deriva a forma ee automaticamente. Gere novamente para trocá-lo.",
+      "mtprotoSecretHint": "O segredo MTProto do cliente: o prefixo ee mais 32 caracteres hex — a forma FakeTLS que o bot @MTProxybot aceita para registrar o proxy (o bot lê os 32 hex após ee). Cole qualquer forma (hex puro, com ou sem cauda de domínio); a identidade é preservada e começa com ee. O link adiciona o domínio automaticamente. Gere novamente para trocá-lo.",
       "mtprotoAdTag": "Ad-tag (canal patrocinado)",
       "mtprotoAdTagHint": "Tag hexadecimal opcional de 32 caracteres do registro de proxy do Telegram. Quando definida, este cliente é roteado pelos proxies intermediários do Telegram e um canal patrocinado aparece no topo da lista de conversas.",
       "hostRuleOverride": "Substituição de regra de host",

@@ -1064,7 +1064,7 @@
       "amneziaWgConfig": "Konfigurácia AmneziaWG",
       "tuicConfig": "Konfigurácia TUIC (Clash)",
       "mtprotoSecret": "Tajný kľúč MTProto",
-      "mtprotoSecretHint": "Tajný kľúč MTProto tohto klienta: presne 32 hex znakov — formát, ktorý bot @MTProxybot prijíma na registráciu proxy. Prilepte ľubovoľný tvar (s predponou ee alebo bez); 32-hex identita sa zachová. Zdieľaný odkaz automaticky odvodí ee tvar. Novým vygenerovaním ho zmeníte.",
+      "mtprotoSecretHint": "Tajný kľúč MTProto tohto klienta: predpona ee plus 32 hex znakov — forma FakeTLS, ktorú bot @MTProxybot prijíma na registráciu proxy (bot číta 32 hex za ee). Prilepte ľubovoľný tvar (holý hex, s doménovým chvostom alebo bez); identita sa zachová a začína na ee. Zdieľaný odkaz pridá doménu automaticky. Novým vygenerovaním ho zmeníte.",
       "mtprotoAdTag": "Reklamná značka (sponzorovaný kanál)",
       "mtprotoAdTagHint": "Voliteľná 32-znaková hexadecimálna značka z registrácie proxy v Telegrame. Klient sa potom pripája cez sprostredkujúce proxy Telegramu a sponzorovaný kanál sa zobrazí na začiatku jeho zoznamu konverzácií.",
       "hostRuleOverride": "Prepísanie pravidla hostiteľa",

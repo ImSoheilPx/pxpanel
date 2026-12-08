@@ -1064,7 +1064,7 @@
       "amneziaWgConfig": "Konfigurasi AmneziaWG",
       "tuicConfig": "Konfigurasi TUIC (Clash)",
       "mtprotoSecret": "Secret MTProto",
-      "mtprotoSecretHint": "Secret MTProto klien: tepat 32 karakter hex — bentuk yang diterima bot @MTProxybot untuk pendaftaran proxy. Tempel bentuk apa pun (dengan atau tanpa awalan ee); identitas 32-hex dipertahankan. Tautan langganan otomatis membentuk versi ee. Buat ulang untuk menggantinya.",
+      "mtprotoSecretHint": "Secret MTProto klien: awalan ee ditambah 32 karakter hex — bentuk FakeTLS yang diterima bot @MTProxybot untuk pendaftaran proxy (bot membaca 32 hex setelah ee). Tempel bentuk apa pun (hex mentah, dengan atau tanpa ekor domain); identitas dipertahankan dan diawali ee. Tautan menambahkan domain otomatis. Buat ulang untuk menggantinya.",
       "mtprotoAdTag": "Ad-tag (kanal bersponsor)",
       "mtprotoAdTagHint": "Tag heksadesimal 32 karakter opsional dari pendaftaran proxy Telegram. Jika diatur, klien ini dirutekan melalui proxy perantara Telegram dan kanal bersponsor muncul di bagian atas daftar obrolannya.",
       "hostRuleOverride": "Penggantian aturan host",

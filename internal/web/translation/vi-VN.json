@@ -1064,7 +1064,7 @@
       "amneziaWgConfig": "Cấu hình AmneziaWG",
       "tuicConfig": "Cấu hình TUIC (Clash)",
       "mtprotoSecret": "Secret MTProto",
-      "mtprotoSecretHint": "Secret MTProto của client: đúng 32 ký tự hex — định dạng bot @MTProxybot chấp nhận khi đăng ký proxy. Dán bất kỳ dạng nào (có hoặc không có tiền tố ee); phần định danh 32-hex được giữ nguyên. Link đăng ký tự động tạo dạng ee. Tạo lại để thay đổi.",
+      "mtprotoSecretHint": "Secret MTProto của client: tiền tố ee cộng 32 ký tự hex — dạng FakeTLS mà bot @MTProxybot chấp nhận khi đăng ký proxy (bot đọc 32 hex sau ee). Dán bất kỳ dạng nào (hex thuần, có hoặc không có đuôi domain); danh tính được giữ và bắt đầu bằng ee. Link đăng ký tự động thêm domain. Tạo lại để thay đổi.",
       "mtprotoAdTag": "Ad-tag (kênh tài trợ)",
       "mtprotoAdTagHint": "Thẻ thập lục phân 32 ký tự tùy chọn từ đăng ký proxy của Telegram. Khi được đặt, client này sẽ được định tuyến qua các proxy trung gian của Telegram và một kênh tài trợ xuất hiện ở đầu danh sách trò chuyện.",
       "hostRuleOverride": "Ghi đè quy tắc host",

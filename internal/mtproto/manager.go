@@ -226,11 +226,11 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 		if tag == "" {
 			tag = defaultTag
 		}
-		// The stored secret is the bare 32-hex middle (the @MTProxybot
-		// form; legacy shapes are healed on save and by the reconcile).
-		// The serving entry derives the FakeTLS blob from that middle,
-		// fronted by the inbound-level fakeTlsDomain (the only domain
-		// control the form exposes), else the default host.
+		// The stored secret is the "ee"-prefixed 32-hex middle (the
+		// @MTProxybot form; legacy shapes are healed on save and by the
+		// reconcile). The serving entry appends the domain tail to that
+		// middle, fronted by the inbound-level fakeTlsDomain (the only
+		// domain control the form exposes), else the default host.
 		domain := strings.TrimSpace(parsed.FakeTlsDomain)
 		blob := model.MtprotoFakeTLSBlob(model.MtprotoClientMiddle(c.Secret), domain)
 		entry := SecretEntry{Name: c.Email, Secret: blob, AdTag: tag}

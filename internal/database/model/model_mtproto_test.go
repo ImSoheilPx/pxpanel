@@ -103,47 +103,49 @@ func TestHealMtprotoClientSecrets(t *testing.T) {
 		t.Fatal("the heal must not fill an empty client secret")
 	}
 
-	// A bare 32-hex secret is already the stored form — untouched.
+	// A bare 32-hex secret gains the canonical "ee" prefix (the stored
+	// FakeTLS form @MTProxybot accepts).
 	in1 := `{"fakeTlsDomain":"a.com","clients":[{"email":"x","secret":"` + bare + `"}]}`
-	if _, changed1 := HealMtprotoClientSecrets(in1); changed1 {
-		t.Fatalf("a bare middle is already the stored form, got %q", in1)
+	out1, changed1 := HealMtprotoClientSecrets(in1)
+	if !changed1 {
+		t.Fatalf("a bare middle must gain the ee prefix, got %q", out1)
 	}
-
-	// An ee-prefixed value with no domain tail reduces to its middle —
-	// exactly the operator flow of pasting "ee"+hex.
-	in2 := `{"fakeTlsDomain":"a.com","clients":[{"email":"p","secret":"ee` + bare + `"}]}`
-	out2, changed2 := HealMtprotoClientSecrets(in2)
-	if !changed2 {
-		t.Fatalf("an ee-prefixed middle must reduce to the middle, got %q", out2)
-	}
-	var parsed2 map[string]any
-	if err := json.Unmarshal([]byte(out2), &parsed2); err != nil {
+	var parsed1 map[string]any
+	if err := json.Unmarshal([]byte(out1), &parsed1); err != nil {
 		t.Fatalf("healed settings not valid json: %v", err)
 	}
-	if got := parsed2["clients"].([]any)[0].(map[string]any)["secret"].(string); got != bare {
-		t.Fatalf("ee-prefixed middle must heal to the bare middle, got %q", got)
+	if got := parsed1["clients"].([]any)[0].(map[string]any)["secret"].(string); got != "ee"+bare {
+		t.Fatalf("bare middle must heal to ee+middle, got %q", got)
 	}
 
-	// Healing is idempotent once every client secret is the stored middle.
+	// An ee-prefixed value with no domain tail is already the stored form —
+	// untouched.
+	in2 := `{"fakeTlsDomain":"a.com","clients":[{"email":"p","secret":"ee` + bare + `"}]}`
+	if _, changed2 := HealMtprotoClientSecrets(in2); changed2 {
+		t.Fatalf("ee+middle is already the stored form, got %q", in2)
+	}
+	out2 := out1 // the healed bare-middle settings for the idempotency check below
+
+	// Healing is idempotent once every client secret is the stored form.
 	if _, changed3 := HealMtprotoClientSecrets(out2); changed3 {
 		t.Fatal("expected no change for already-healed client secrets")
 	}
 
-	// A legacy blob reduces to its middle; the FakeTLS wrapper is a read
-	// time derivation, never stored.
+	// A legacy blob reduces to ee+middle: the domain tail is a read-time
+	// derivation, never stored.
 	own := "ee" + bare + hex.EncodeToString([]byte("b.com"))
 	in4 := `{"fakeTlsDomain":"a.com","clients":[{"email":"y","secret":"` + own + `"}]}`
 	out4, changed4 := HealMtprotoClientSecrets(in4)
 	if !changed4 {
-		t.Fatalf("a legacy blob must reduce to its middle, got %q", out4)
+		t.Fatalf("a legacy blob must reduce to ee+middle, got %q", out4)
 	}
 	var parsed4 map[string]any
 	if err := json.Unmarshal([]byte(out4), &parsed4); err != nil {
 		t.Fatalf("healed settings not valid json: %v", err)
 	}
 	client4 := parsed4["clients"].([]any)[0].(map[string]any)
-	if got := client4["secret"].(string); got != bare {
-		t.Fatalf("legacy blob must heal to the bare middle, got %q", got)
+	if got := client4["secret"].(string); got != "ee"+bare {
+		t.Fatalf("legacy blob must heal to ee+middle, got %q", got)
 	}
 	if _, ok := client4["tlsDomain"]; ok {
 		t.Fatalf("the heal must not write tlsDomain, got %q", client4["tlsDomain"])

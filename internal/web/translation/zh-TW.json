@@ -1064,7 +1064,7 @@
       "amneziaWgConfig": "AmneziaWG 設定",
       "tuicConfig": "TUIC 設定 (Clash)",
       "mtprotoSecret": "MTProto 金鑰",
-      "mtprotoSecretHint": "該用戶端的 MTProto 金鑰：精確 32 位十六進位 — @MTProxybot 註冊代理所接受的格式。可貼上任意形式（帶或不帶 ee 前綴）；32 位識別保持不變。訂閱連結會自動產生 ee 前綴形式。重新產生即可更換。",
+      "mtprotoSecretHint": "該用戶端的 MTProto 金鑰：ee 前綴 + 32 位十六進位 — @MTProxybot 註冊 FakeTLS 代理所接受的格式（機器人讀取 ee 之後的 32 位 hex）。可貼上任意形式（純 hex，帶或不帶網域尾部）；識別保持不變並以 ee 開頭。訂閱連結會自動附加網域。重新產生即可更換。",
       "mtprotoAdTag": "廣告標籤（贊助頻道）",
       "mtprotoAdTagHint": "選填的 32 位十六進位標籤，從 Telegram 代理註冊處取得。設定後，該用戶端會透過 Telegram 中間代理路由，贊助頻道會顯示在其聊天清單頂端。",
       "hostRuleOverride": "主機規則覆寫",
