@@ -174,7 +174,10 @@ func TestGetInboundsBySubIdIncludesMtproto(t *testing.T) {
 	if len(links) != 1 || len(emails) != 1 || emails[0] != "u@mt" {
 		t.Fatalf("subscription did not emit the mtproto client: links=%v emails=%v", links, emails)
 	}
-	if !strings.HasPrefix(links[0], "tg://proxy") || !strings.Contains(links[0], "secret="+mtprotoTestSecret) {
-		t.Fatalf("subscription link is not a tg://proxy carrying the client secret: %q", links[0])
+	// The link carries the derived canonical blob (ee + 30-hex identity +
+	// the fronting domain's hex tail), not the raw stored value.
+	if want := model.MtprotoServingSecret(mtprotoTestSecret, "www.cloudflare.com"); !strings.HasPrefix(links[0], "tg://proxy") ||
+		!strings.Contains(links[0], "secret="+want) {
+		t.Fatalf("subscription link is not a tg://proxy carrying the derived secret: %q", links[0])
 	}
 }
