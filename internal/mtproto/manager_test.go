@@ -173,7 +173,7 @@ func TestInstanceFromInboundLeavesOutWhatMtgCannotParse(t *testing.T) {
 	for _, e := range inst.Secrets {
 		got[e.Name] = e
 	}
-	if len(got) != 4 {
+	if len(got) != 5 {
 		t.Fatalf("only the clients mtg can parse should be served, got %+v", inst.Secrets)
 	}
 	// The hex client stores the canonical middle; the served secret is the
@@ -183,6 +183,11 @@ func TestInstanceFromInboundLeavesOutWhatMtgCannotParse(t *testing.T) {
 	}
 	if _, served := got["base64"]; !served {
 		t.Fatal("mtg parses a base64 secret, so its client must be served")
+	}
+	// The stored canonical form (ee+middle with no domain tail) is served
+	// with the inbound's domain appended at derivation time.
+	if e := got["no-host"]; e.Secret != "ee"+middle+hex.EncodeToString([]byte("example.com")) {
+		t.Fatalf("the stored ee+middle form must derive the inbound-fronted blob, got %+v", e)
 	}
 	if e := got["year-10000"]; expiresString(e.ExpiresUnix) != "9999-12-31T23:59:59Z" {
 		t.Fatalf("an expiry past RFC 3339 must be capped, got %q", expiresString(e.ExpiresUnix))
