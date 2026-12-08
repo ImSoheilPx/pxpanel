@@ -48,7 +48,8 @@ export const MtprotoInboundSettingsSchema = z.object({
   clients: z.array(MtprotoClientSchema).default([]),
   // Inbound-level sponsored channel: the default ad tag credited to every
   // client secret of this inbound that carries none of its own. The mtg
-  // sidecar validates the shape (32 hex) and drops malformed values.
+  // sidecar validates the shape (ee + 30 hex, 32 characters in total)
+  // and drops malformed values.
   adtagEnable: z.boolean().optional(),
   adtag: z
     .string()

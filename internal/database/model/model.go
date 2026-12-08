@@ -701,15 +701,17 @@ func HealShadowsocksClientMethods(settings string) (string, bool) {
 	return string(out), true
 }
 
-// GenerateMtprotoSecret mints the canonical MTProto client secret: the
-// "ee" FakeTLS prefix plus exactly 32 hex characters — the shape
-// @MTProxybot accepts when a FakeTLS proxy is registered (the bot reads
-// the 32 hex characters after the prefix). The full blob the serving core
-// and the tg:// link carry (with the domain tail) is derived from it at
-// config/link time by MtprotoFakeTLSBlob, keeping the registered value and
-// the serving value tied to one identity.
+// GenerateMtprotoSecret mints the canonical MTProto client secret: the "ee"
+// FakeTLS prefix plus 30 hex characters — exactly 32 characters in total,
+// the value @MTProxybot accepts for proxy registration. The serving blob
+// (with the domain tail appended) is derived from it at config/link time,
+// keeping the registered value and the serving value tied to one identity.
 func GenerateMtprotoSecret() string {
-	return "ee" + mtprotoRandomMiddle()
+	buf := make([]byte, 15)
+	if _, err := rand.Read(buf); err != nil {
+		panic(fmt.Errorf("mtproto: crypto/rand read failed: %w", err))
+	}
+	return "ee" + hex.EncodeToString(buf)
 }
 
 // MtprotoFakeTLSBlob derives the serving FakeTLS secret from a client's
@@ -723,20 +725,30 @@ func MtprotoFakeTLSBlob(middle, domain string) string {
 	return "ee" + middle + hex.EncodeToString([]byte(domain))
 }
 
-// MtprotoServingSecret returns the secret bytes the core and the share link
-// carry for a stored client value: a hex-extractable middle is re-fronted by
-// the inbound-level domain ("ee" + middle + hex(domain)); a value that is
-// already a valid mtg secret in another encoding (a base64 FakeTLS blob) is
-// served verbatim — mtg parses both encodings, and re-fronting a blob we
-// cannot decompose would corrupt it. Anything else yields "".
+// MtprotoServingSecret returns the secret the core and the share link carry
+// for a stored client value: the canonical stored secret ("ee" + payload)
+// with the inbound-level domain's hex tail appended — the exact FakeTLS
+// blob mtg parses. A value that is already a valid mtg secret in another
+// encoding (a base64 FakeTLS blob) is served verbatim — mtg parses both
+// encodings, and re-fronting a blob we cannot decompose would corrupt it.
+// Anything else yields "".
 func MtprotoServingSecret(stored, domain string) string {
-	if middle := mtprotoSecretMiddle(stored); middle != "" {
-		return MtprotoFakeTLSBlob(middle, domain)
+	if payload := mtprotoSecretPayload(stored); payload != "" {
+		return "ee" + payload + hex.EncodeToString([]byte(frontingDomain(domain)))
 	}
 	if ValidMtprotoSecret(stored) {
 		return stored
 	}
 	return ""
+}
+
+// frontingDomain resolves the domain a FakeTLS blob fronts, falling back to
+// the default host when none is configured.
+func frontingDomain(domain string) string {
+	if strings.TrimSpace(domain) == "" {
+		return defaultMtprotoHealDomain
+	}
+	return domain
 }
 
 func mtprotoRandomMiddle() string {
@@ -747,20 +759,35 @@ func mtprotoRandomMiddle() string {
 	return hex.EncodeToString(buf)
 }
 
-// mtprotoSecretMiddle returns the 16-byte middle of an existing secret when
-// it is well-formed (a 32-hex value, optionally behind an "ee"/"dd" prefix),
-// otherwise "". Reusing the middle keeps the secret stable when only the
-// FakeTLS domain changes; callers decide what an empty result means — the
-// panel never silently replaces a secret the user supplied.
+// mtprotoSecretMiddle returns the canonical stored identity (the 30 hex
+// characters behind an "ee"/"dd" prefix) when the value is well-formed,
+// otherwise "". Callers decide what an empty result means — the panel never
+// silently replaces a secret the operator supplied.
 func mtprotoSecretMiddle(secret string) string {
 	s := secret
 	if strings.HasPrefix(s, "ee") || strings.HasPrefix(s, "dd") {
 		s = s[2:]
 	}
-	if len(s) >= 32 {
-		mid := s[:32]
+	if len(s) >= 30 {
+		mid := s[:30]
 		if _, err := hex.DecodeString(mid); err == nil {
 			return mid
+		}
+	}
+	return ""
+}
+
+// mtprotoSecretPayload returns the full hex payload behind any "ee"/"dd"
+// prefix, without the 30-character cap — used by the serving derivation so
+// a value the operator provided keeps every byte it carries.
+func mtprotoSecretPayload(secret string) string {
+	s := secret
+	if strings.HasPrefix(s, "ee") || strings.HasPrefix(s, "dd") {
+		s = s[2:]
+	}
+	if len(s) >= 2 {
+		if _, err := hex.DecodeString(s); err == nil {
+			return s
 		}
 	}
 	return ""
@@ -776,44 +803,42 @@ func MtprotoClientMiddle(secret string) string {
 }
 
 // MtprotoNormalizeClientSecret turns whatever the operator typed into the
-// stored form: the "ee" prefix plus the 32-hex middle — the FakeTLS secret
-// shape @MTProxybot accepts (the bot reads the 32 hex characters after the
-// prefix). The middle is taken verbatim from the provided value — a bare
-// 32-hex secret, an "ee"-prefixed value with or without a domain tail, or a
-// "dd" value all keep their identity middle; the domain tail the share
-// link and the serving core append is a read-time derivation, never part
-// of the stored credential. An empty input yields "" (the caller
+// stored form: the "ee" prefix plus 30 hex characters — exactly 32
+// characters in total, the value @MTProxybot accepts for proxy
+// registration. The identity is taken from the provided value (a bare
+// 32-hex secret, an "ee"-prefixed value with or without a domain tail, or
+// a "dd" value all reduce to their hex payload); the domain tail the
+// share link and the serving core append is a read-time derivation, never
+// part of the stored credential. An empty input yields "" (the caller
 // generates); an unparseable value is an error, never a silent replacement.
 func MtprotoNormalizeClientSecret(provided string) (string, error) {
 	s := strings.TrimSpace(provided)
 	if s == "" {
 		return "", nil
 	}
-	middle := mtprotoSecretMiddle(s)
-	if middle == "" {
+	payload := mtprotoSecretPayload(s)
+	if len(payload) < 30 {
 		// A valid mtg secret in another encoding (a base64 FakeTLS blob)
 		// is kept verbatim — the core parses it as-is.
 		if ValidMtprotoSecret(s) {
 			return s, nil
 		}
-		return "", fmt.Errorf("mtproto secret must be 32 hex characters, optionally prefixed with ee or dd")
+		return "", fmt.Errorf("mtproto secret must be 32 characters starting with ee")
 	}
-	return "ee" + middle, nil
+	return "ee" + payload[:30], nil
 }
 
 // ValidMtprotoClientSecret reports whether a stored client secret is usable:
-// the canonical "ee"+32-hex value, a bare 32-hex middle, or a full FakeTLS
-// blob the middle can be extracted from.
+// the canonical value ("ee" prefix + 30 hex, 32 characters in total), a
+// legacy bare hex payload, or a full FakeTLS blob the payload can be
+// extracted from.
 func ValidMtprotoClientSecret(secret string) bool {
-	if len(secret) == 32 {
-		_, err := hex.DecodeString(secret)
-		return err == nil
-	}
-	// The canonical stored form: "ee" + 32 hex (no domain tail — the tail is
-	// appended when the serving blob and the share link are derived).
-	if len(secret) == 34 && strings.HasPrefix(secret, "ee") {
+	if len(secret) == 32 && strings.HasPrefix(secret, "ee") {
 		_, err := hex.DecodeString(secret[2:])
 		return err == nil
+	}
+	if mtprotoSecretPayload(secret) != "" {
+		return true
 	}
 	return ValidMtprotoSecret(secret)
 }

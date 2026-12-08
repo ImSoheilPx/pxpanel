@@ -8,10 +8,11 @@ import (
 )
 
 func TestGenerateMtprotoSecretCanonical(t *testing.T) {
-	// The @MTProxybot FakeTLS contract: the ee prefix plus 32 hex characters.
+	// The @MTProxybot contract: exactly 32 characters in total, starting
+	// with the ee prefix.
 	s := GenerateMtprotoSecret()
-	if len(s) != 34 || !strings.HasPrefix(s, "ee") {
-		t.Fatalf("generated secret must be ee+32-hex, got %q", s)
+	if len(s) != 32 || !strings.HasPrefix(s, "ee") {
+		t.Fatalf("generated secret must be ee+30hex (32 chars), got %q", s)
 	}
 	if _, err := hex.DecodeString(s[2:]); err != nil {
 		t.Fatalf("generated secret must be hex after the prefix: %v", err)
@@ -114,15 +115,14 @@ func TestHealMtprotoClientSecrets(t *testing.T) {
 	if err := json.Unmarshal([]byte(out1), &parsed1); err != nil {
 		t.Fatalf("healed settings not valid json: %v", err)
 	}
-	if got := parsed1["clients"].([]any)[0].(map[string]any)["secret"].(string); got != "ee"+bare {
-		t.Fatalf("bare middle must heal to ee+middle, got %q", got)
+	if got := parsed1["clients"].([]any)[0].(map[string]any)["secret"].(string); got != "ee"+bare[:30] {
+		t.Fatalf("bare middle must heal to the 32-char canonical, got %q", got)
 	}
 
-	// An ee-prefixed value with no domain tail is already the stored form —
-	// untouched.
+	// A longer ee-prefixed payload is capped to the canonical 32-char form.
 	in2 := `{"fakeTlsDomain":"a.com","clients":[{"email":"p","secret":"ee` + bare + `"}]}`
-	if _, changed2 := HealMtprotoClientSecrets(in2); changed2 {
-		t.Fatalf("ee+middle is already the stored form, got %q", in2)
+	if _, changed2 := HealMtprotoClientSecrets(in2); !changed2 {
+		t.Fatalf("an over-long ee payload must be capped, got %q", in2)
 	}
 	out2 := out1 // the healed bare-middle settings for the idempotency check below
 
@@ -144,8 +144,8 @@ func TestHealMtprotoClientSecrets(t *testing.T) {
 		t.Fatalf("healed settings not valid json: %v", err)
 	}
 	client4 := parsed4["clients"].([]any)[0].(map[string]any)
-	if got := client4["secret"].(string); got != "ee"+bare {
-		t.Fatalf("legacy blob must heal to ee+middle, got %q", got)
+	if got := client4["secret"].(string); got != "ee"+bare[:30] {
+		t.Fatalf("legacy blob must heal to the 32-char canonical, got %q", got)
 	}
 	if _, ok := client4["tlsDomain"]; ok {
 		t.Fatalf("the heal must not write tlsDomain, got %q", client4["tlsDomain"])

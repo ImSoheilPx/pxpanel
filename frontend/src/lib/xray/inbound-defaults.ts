@@ -233,8 +233,9 @@ export function createDefaultMixedInboundSettings(): MixedInboundSettings {
 }
 
 // generateMtprotoSecret mints the canonical MTProto client secret: exactly
-// 32 hex characters, the shape @MTProxybot requires when registering a proxy
-// ("It must contain 32 hex characters"). The FakeTLS blob the serving core
+// the ee prefix plus 30 hex characters — exactly 32 characters in total,
+// starting with the ee prefix, the shape @MTProxybot requires when
+// registering a proxy. The FakeTLS blob the serving core
 // and the tg:// link carry is derived from it by the backend.
 export function generateMtprotoSecret(): string {
   return RandomUtil.randomSeq(32, { type: 'hex' });
