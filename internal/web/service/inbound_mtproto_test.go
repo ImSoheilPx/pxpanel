@@ -124,14 +124,14 @@ func TestFillProtocolDefaultsMtproto(t *testing.T) {
 		t.Fatalf("a provided blob must store the 32-char canonical ee form, got %q", pre.Secret)
 	}
 
-	// The operator's flow of pasting "ee"+middle (no tail) is the stored
-	// form itself — kept verbatim.
+	// The operator's flow of pasting "ee"+identity is the stored form: it
+	// reduces to the canonical 32-character ee value.
 	prefixed := &model.Client{Email: "t", Secret: "ee00112233445566778899aabbccddeeff"}
 	if err := cs.fillProtocolDefaults(prefixed, ib); err != nil {
 		t.Fatal(err)
 	}
-	if prefixed.Secret != "ee00112233445566778899aabbccddeeff" {
-		t.Fatalf("an ee-prefixed middle is kept verbatim, got %q", prefixed.Secret)
+	if prefixed.Secret != "ee00112233445566778899aabbccddee" {
+		t.Fatalf("an ee-prefixed identity must reduce to the canonical, got %q", prefixed.Secret)
 	}
 
 	// An unparseable value is rejected, never replaced.
