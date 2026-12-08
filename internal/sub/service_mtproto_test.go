@@ -37,8 +37,10 @@ func TestGenMtprotoLinkFields(t *testing.T) {
 	if q.Get("port") != "8443" {
 		t.Fatalf("port = %q, want 8443", q.Get("port"))
 	}
-	if q.Get("secret") != mtprotoTestSecret {
-		t.Fatalf("secret = %q, want the client's FakeTLS secret", q.Get("secret"))
+	// The link carries the same derived blob the serving core serves: the
+	// canonical ee+30-hex identity with the inbound's domain tail.
+	if want := model.MtprotoServingSecret(mtprotoTestSecret, "www.cloudflare.com"); q.Get("secret") != want {
+		t.Fatalf("secret = %q, want the derived serving blob %q", q.Get("secret"), want)
 	}
 	if u.Fragment != "" {
 		t.Fatalf("link carries a #%s fragment; tg://proxy links must have no remark fragment", u.Fragment)
