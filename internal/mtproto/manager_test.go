@@ -37,8 +37,12 @@ func TestInstanceFromInbound(t *testing.T) {
 	if inst.Secrets[0].Name != "alice" {
 		t.Fatalf("secret name should be the client email, got %q", inst.Secrets[0].Name)
 	}
-	if inst.Secrets[0].Secret != aliceSecret {
-		t.Fatalf("a valid secret must be preserved, got %q", inst.Secrets[0].Secret)
+	// The legacy 32-hex blob reduces to the canonical 30-hex identity; the
+	// served secret is that identity fronting the inbound's domain — the
+	// stored value itself is never emitted verbatim.
+	canonical := "ee" + aliceSecret[2:32] // ee + first 30 hex of the middle
+	if inst.Secrets[0].Secret != canonical+hex.EncodeToString([]byte("example.com")) {
+		t.Fatalf("the served secret must be the canonical identity fronting the domain, got %q", inst.Secrets[0].Secret)
 	}
 	if inst.Secrets[0].AdTag != "fedcba9876543210fedcba9876543210" {
 		t.Fatalf("the client ad-tag must be parsed, got %q", inst.Secrets[0].AdTag)
@@ -155,9 +159,10 @@ func TestInstanceFromInboundInboundLevelSponsoredDefault(t *testing.T) {
 
 func TestInstanceFromInboundLeavesOutWhatMtgCannotParse(t *testing.T) {
 	const good = "ee0123456789abcdef0123456789abcdef6578616d706c652e636f6d"
-	// The serving blob is derived from the client's middle and the inbound's
-	// FakeTLS domain, so the settings carry that domain explicitly.
-	const middle = "0123456789abcdef0123456789abcdef"
+	// The serving blob is derived from the client's canonical 30-hex identity
+	// (the legacy 32-hex middle truncates to it) and the inbound's FakeTLS
+	// domain, so the settings carry that domain explicitly.
+	const middle = "0123456789abcdef0123456789abcd"
 	inst, ok := InstanceFromInbound(&model.Inbound{Id: 1, Protocol: model.MTProto, Port: 443, Settings: `{"fakeTlsDomain":"example.com","clients":[` +
 		`{"email":"hex","enable":true,"secret":"` + good + `","totalGB":1000,"expiryTime":4102444800000},` +
 		`{"email":"base64","enable":true,"secret":"7gEjRWeJq83vASNFZ4mrze9leGFtcGxlLmNvbQ"},` +
@@ -173,16 +178,21 @@ func TestInstanceFromInboundLeavesOutWhatMtgCannotParse(t *testing.T) {
 	for _, e := range inst.Secrets {
 		got[e.Name] = e
 	}
-	if len(got) != 5 {
+	if len(got) != 6 {
 		t.Fatalf("only the clients mtg can parse should be served, got %+v", inst.Secrets)
 	}
-	// The hex client stores the canonical middle; the served secret is the
-	// derived blob fronting the inbound's domain.
+	// The legacy blob reduces to the canonical 30-hex identity; the served
+	// secret is that identity fronting the inbound's domain.
 	if e := got["hex"]; e.Secret != "ee"+middle+hex.EncodeToString([]byte("example.com")) || e.QuotaBytes != 1000 || e.ExpiresUnix != 4102444800 {
 		t.Fatalf("the served secret must be the derived blob, got %+v", e)
 	}
 	if _, served := got["base64"]; !served {
 		t.Fatal("mtg parses a base64 secret, so its client must be served")
+	}
+	// A legacy dd-marked blob reduces to the same identity and serves the
+	// same derived blob — the FakeTLS marker is not part of the credential.
+	if e := got["not-faketls"]; e.Secret != "ee"+middle+hex.EncodeToString([]byte("example.com")) {
+		t.Fatalf("the dd-marked blob must derive the same inbound-fronted blob, got %+v", e)
 	}
 	// The stored canonical form (ee+middle with no domain tail) is served
 	// with the inbound's domain appended at derivation time.
