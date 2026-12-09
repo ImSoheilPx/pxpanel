@@ -73,6 +73,12 @@ type Instance struct {
 	// the egress obeys the core's routing rules instead of going out directly.
 	RouteThroughXray bool
 	XrayRoutePort    int
+
+	// EgressSuppressedByTag records that the operator asked for Xray egress
+	// routing but an active advertising tag overrode it: the middle-proxy RPC
+	// handshake cannot complete through a proxy chain. Diagnostic only — it
+	// feeds the manager's warning log, not the generated config.
+	EgressSuppressedByTag bool
 }
 
 func (inst Instance) bindTo() string {
@@ -245,6 +251,19 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 	if len(secrets) == 0 {
 		return Instance{}, false
 	}
+	// An active advertising tag overrides Xray egress routing. The
+	// middle-proxy RPC handshake mixes the proxy's true source IP:PORT into
+	// its key schedule, so it can only complete on a direct socket — through
+	// the SOCKS bridge the middle proxy drops the connection at the RPC
+	// handshake (live-verified against Telegram's middle proxies). The tag is
+	// the operator's explicit intent, so advertising wins and the egress
+	// falls back to direct routing until the tag is removed.
+	routeThroughXray := parsed.RouteThroughXray
+	egressSuppressed := false
+	if routeThroughXray && anySecretTagged(secrets) {
+		routeThroughXray = false
+		egressSuppressed = true
+	}
 	return Instance{
 		Id:                        ib.Id,
 		Tag:                       ib.Tag,
@@ -259,11 +278,34 @@ func InstanceFromInbound(ib *model.Inbound) (Instance, bool) {
 		FrontingProxyProtocol:     parsed.DomainFronting.ProxyProtocol,
 		ThrottleMaxConnections:    parsed.ThrottleMaxConnections,
 		PendingHandshakesMaxPerIP: parsed.PendingHandshakesMaxPerIP,
-		RouteThroughXray:          parsed.RouteThroughXray,
+		RouteThroughXray:          routeThroughXray,
 		XrayRoutePort:             parsed.RouteXrayPort,
 		PublicIPv4:                strings.TrimSpace(parsed.PublicIPv4),
 		PublicIPv6:                strings.TrimSpace(parsed.PublicIPv6),
+		EgressSuppressedByTag:     egressSuppressed,
 	}, true
+}
+
+// anySecretTagged reports whether any served secret carries an advertising
+// tag, which switches the core from the direct-DC path to the middle-proxy
+// RPC path.
+func anySecretTagged(secrets []SecretEntry) bool {
+	for _, e := range secrets {
+		if e.AdTag != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// InboundHasActiveTag reports whether an mtproto inbound's settings would
+// activate advertising — the inbound default behind adtagEnable or any
+// per-client tag. The Xray egress bridge is suppressed alongside: mtg
+// bypasses it while the middle-proxy path is active, so the loopback
+// listener would sit unused.
+func InboundHasActiveTag(ib *model.Inbound) bool {
+	inst, ok := InstanceFromInbound(ib)
+	return ok && anySecretTagged(inst.Secrets)
 }
 
 // usableAdTag returns a stored advertising tag only when it is well-formed.
@@ -357,6 +399,9 @@ func (m *Manager) ensureLocked(inst Instance) error {
 			_ = cur.proc.Stop()
 			delete(m.procs, inst.Id)
 		}
+	}
+	if inst.EgressSuppressedByTag {
+		logger.Warningf("mtproto: inbound %d carries an ad tag; Xray egress routing is bypassed because the Telegram middle-proxy handshake only completes on a direct source address", inst.Id)
 	}
 	apiPort, err := FreeLocalPort()
 	if err != nil {

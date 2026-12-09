@@ -68,8 +68,13 @@ func TestInstanceFromInbound(t *testing.T) {
 	if inst.PendingHandshakesMaxPerIP != 64 {
 		t.Fatalf("pending-handshake limit not parsed: %+v", inst)
 	}
-	if !inst.RouteThroughXray || inst.XrayRoutePort != 50000 {
-		t.Fatalf("xray routing not parsed: %+v", inst)
+	// alice carries a client-level tag, so the requested Xray egress routing
+	// is overridden: the middle-proxy handshake needs a direct source address.
+	if inst.RouteThroughXray || inst.XrayRoutePort != 50000 {
+		t.Fatalf("xray routing must be suppressed for a tagged client, got %+v", inst)
+	}
+	if !inst.EgressSuppressedByTag {
+		t.Fatal("the suppression must be flagged for the manager's warning log")
 	}
 
 	if _, ok := InstanceFromInbound(&model.Inbound{Protocol: model.VLESS}); ok {
@@ -318,6 +323,55 @@ func TestRenderConfigXrayEgress(t *testing.T) {
 		if got := renderConfig(inst, 7000, ""); strings.Contains(got, "[network]") {
 			t.Fatalf("unrouted config must omit [network]:\n%s", got)
 		}
+	}
+}
+
+// An active advertising tag overrides Xray egress routing: the middle-proxy
+// RPC handshake mixes the proxy's true source IP:PORT into its key schedule,
+// so it can only complete on a direct socket — through the SOCKS bridge the
+// middle proxy drops the connection at the RPC handshake.
+func TestInstanceFromInboundTagOverridesXrayEgress(t *testing.T) {
+	const secret = "ee0123456789abcdef0123456789abcdef6578616d706c652e636f6d"
+	const tag = "d4200bbe38ceb804219cd73309d9f2a3"
+	build := func(tagged bool) *model.Inbound {
+		client := `{"email":"alice","secret":"` + secret + `","enable":true}`
+		if tagged {
+			client = `{"email":"alice","secret":"` + secret + `","adTag":"` + tag + `","enable":true}`
+		}
+		return &model.Inbound{
+			Id: 12, Protocol: model.MTProto, Port: 30783,
+			Settings: `{"fakeTlsDomain":"www.cloudflare.com",` +
+				`"routeThroughXray":true,"routeXrayPort":33133,` +
+				`"clients":[` + client + `]}`,
+		}
+	}
+
+	tagged, ok := InstanceFromInbound(build(true))
+	if !ok {
+		t.Fatal("expected a usable instance")
+	}
+	if tagged.RouteThroughXray {
+		t.Fatal("an active tag must override Xray egress routing")
+	}
+	if !tagged.EgressSuppressedByTag {
+		t.Fatal("the suppression must be flagged for the manager's warning log")
+	}
+	if cfg := renderConfig(tagged, 7000, ""); strings.Contains(cfg, "[network]") {
+		t.Fatalf("a tagged config must not route through the SOCKS bridge:\n%s", cfg)
+	}
+
+	untagged, ok := InstanceFromInbound(build(false))
+	if !ok {
+		t.Fatal("expected a usable instance")
+	}
+	if !untagged.RouteThroughXray {
+		t.Fatal("without a tag the requested Xray egress routing must stay on")
+	}
+	if untagged.EgressSuppressedByTag {
+		t.Fatal("no suppression must be flagged without a tag")
+	}
+	if cfg := renderConfig(untagged, 7000, ""); !strings.Contains(cfg, `proxies = ["socks5://127.0.0.1:33133"]`) {
+		t.Fatalf("an untagged config must keep the SOCKS bridge:\n%s", cfg)
 	}
 }
 

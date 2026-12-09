@@ -238,7 +238,9 @@ export function createDefaultMixedInboundSettings(): MixedInboundSettings {
 // registering a proxy. The FakeTLS blob the serving core
 // and the tg:// link carry is derived from it by the backend.
 export function generateMtprotoSecret(): string {
-  return RandomUtil.randomSeq(32, { type: 'hex' });
+  // The ee prefix is part of the canonical stored form: what the field shows
+  // must equal what the backend stores (it normalises, never regenerates).
+  return 'ee' + RandomUtil.randomSeq(30, { type: 'hex' });
 }
 
 export function createDefaultMtprotoInboundSettings(): MtprotoInboundSettings {

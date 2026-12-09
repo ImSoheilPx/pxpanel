@@ -16,6 +16,7 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/config"
 	"github.com/ImSoheilPx/pxpanel/internal/database/model"
 	"github.com/ImSoheilPx/pxpanel/internal/logger"
+	"github.com/ImSoheilPx/pxpanel/internal/mtproto"
 	"github.com/ImSoheilPx/pxpanel/internal/tuic"
 	"github.com/ImSoheilPx/pxpanel/internal/util/json_util"
 	"github.com/ImSoheilPx/pxpanel/internal/util/maskcompat"
@@ -794,6 +795,12 @@ func injectMtprotoEgress(cfg *xray.Config, inbound *model.Inbound) {
 		return
 	}
 	if !parsed.RouteThroughXray || parsed.RouteXrayPort <= 0 || inbound.Tag == "" {
+		return
+	}
+	// An active advertising tag suppresses the bridge: mtg bypasses it for the
+	// middle-proxy handshake (which needs a direct source address), so the
+	// loopback listener would sit unused.
+	if mtproto.InboundHasActiveTag(inbound) {
 		return
 	}
 	tag := inbound.Tag
