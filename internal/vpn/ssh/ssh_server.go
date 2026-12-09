@@ -78,6 +78,11 @@ type sshServer struct {
 	cfg       *ssh.ServerConfig
 	svc       *SshService
 	closing   atomic.Bool
+	// pendingAuth counts connections currently inside the SSH handshake — the
+	// MaxStartups guard's population. Bumped when a connection is accepted,
+	// released the moment the handshake finishes (success or failure), so an
+	// authenticated connection stops competing with new ones.
+	pendingAuth atomic.Int64
 }
 
 // sshSession is one live authenticated SSH connection.
@@ -306,14 +311,33 @@ func (m *sshManager) handleConn(srv *sshServer, nConn net.Conn) {
 		_ = tcp.SetKeepAlive(true)
 		_ = tcp.SetKeepAlivePeriod(30 * time.Second)
 	}
+	// MaxStartups: cap the concurrent connections held inside the handshake.
+	// Beyond the cap the connection is dropped immediately — the same effect as
+	// sshd refusing the accept, and the accept loop never blocks.
+	if srv.policy.maxStartups > 0 {
+		if srv.pendingAuth.Add(1) > int64(srv.policy.maxStartups) {
+			srv.pendingAuth.Add(-1)
+			nConn.Close()
+			return
+		}
+	}
+	releasePending := func() {
+		if srv.policy.maxStartups > 0 {
+			srv.pendingAuth.Add(-1)
+		}
+	}
 	// Bound the handshake so a stalled peer cannot hold the goroutine forever —
 	// the settings' loginGraceTime (default 30s; this used to be a hardcoded 20s).
 	_ = nConn.SetDeadline(time.Now().Add(time.Duration(srv.policy.loginGraceTime) * time.Second))
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, srv.cfg)
 	if err != nil {
+		releasePending()
 		nConn.Close()
 		return
 	}
+	// The handshake is over (success or failure): this connection now holds a
+	// User-Limit slot instead of competing with new ones for MaxStartups.
+	releasePending()
 	_ = nConn.SetDeadline(time.Time{})
 
 	email := ""
@@ -363,6 +387,10 @@ func (m *sshManager) handleConn(srv *sshServer, nConn net.Conn) {
 	}
 	if timeout := time.Duration(srv.policy.idleTimeout) * time.Second; timeout > 0 {
 		go sshIdleWatchdog(sess, timeout, sess.done,
+			func() { _ = sshConn.Close() })
+	}
+	if timeout := time.Duration(srv.policy.unusedConnTimeout) * time.Second; timeout > 0 {
+		go sshUnusedConnWatchdog(sess, timeout, sess.done,
 			func() { _ = sshConn.Close() })
 	}
 
@@ -459,6 +487,44 @@ func sshIdleWatchdog(sess *sshSession, timeout time.Duration, done <-chan struct
 		}
 		last := time.Unix(0, sess.lastActive.Load())
 		if time.Since(last) >= timeout {
+			drop()
+			return
+		}
+	}
+}
+
+// sshUnusedConnWatchdog closes an authenticated connection that has held NO
+// direct-tcpip channel at all for the timeout — OpenSSH 9.2's
+// UnusedConnectionTimeout. Such a connection occupies its User-Limit device
+// slot while the idle watchdog (which only watches channel traffic) never
+// fires, so an app that authenticates and then sits silent parks a slot
+// forever. The clock resets the moment any channel is open (or the connection
+// ends via done); a previously idle connection goes back to watching only
+// after its channels drain again.
+func sshUnusedConnWatchdog(sess *sshSession, timeout time.Duration, done <-chan struct{}, drop func()) {
+	tick := timeout / 4
+	if tick > 5*time.Second {
+		tick = 5 * time.Second
+	}
+	if tick < 50*time.Millisecond {
+		tick = 50 * time.Millisecond
+	}
+	var zeroSince time.Time
+	for {
+		select {
+		case <-done:
+			return
+		case <-time.After(tick):
+		}
+		if sess.channels.Load() > 0 {
+			zeroSince = time.Time{}
+			continue
+		}
+		if zeroSince.IsZero() {
+			zeroSince = time.Now()
+			continue
+		}
+		if time.Since(zeroSince) >= timeout {
 			drop()
 			return
 		}

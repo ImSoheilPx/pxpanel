@@ -388,13 +388,17 @@ export function createDefaultSshInboundSettings(): Record<string, unknown> {
   return {
     externalProxy: false,
     userLimit: 0,
-    // 0 = server default / disabled for every knob below except loginGraceTime,
-    // which pins OpenSSH's own 30s default as an explicit value.
-    keepaliveInterval: 0,
-    keepaliveCountMax: 0,
-    maxSessions: 0,
-    idleTimeout: 0,
+    // Values recommended by each field's own hint, pre-filled so a new inbound
+    // is production-shaped from the start (mobile-friendly keepalives, the
+    // OpenSSH session caps). 0 keeps a knob at its server default / disabled
+    // reading for the ones an operator would rather leave off.
+    keepaliveInterval: 30,
+    keepaliveCountMax: 3,
+    maxSessions: 10,
+    idleTimeout: 1800,
     loginGraceTime: 30,
+    maxStartups: 100,
+    unusedConnTimeout: 0,
     bannerEnable: false,
     banner: '',
   };

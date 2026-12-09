@@ -7,15 +7,18 @@ import {
 } from '@/lib/xray/inbound-defaults';
 
 describe('createDefaultVpnProtocolSettings', () => {
-  it('seeds the ssh sidecar with the server-default knobs', () => {
+  it('seeds the ssh sidecar with the hint-recommended production knobs', () => {
     const s = createDefaultVpnProtocolSettings('ssh') as Record<string, unknown>;
-    // 0 = server default / disabled, exactly what the BE falls back to.
-    expect(s.keepaliveInterval).toBe(0);
-    expect(s.keepaliveCountMax).toBe(0);
-    expect(s.maxSessions).toBe(0);
-    expect(s.idleTimeout).toBe(0);
-    // loginGraceTime pins OpenSSH's own 30s default as an explicit value.
+    // The values each field's own hint recommends, pre-filled so a new inbound
+    // is production-shaped from the start (mobile keepalives, the OpenSSH
+    // caps); the ghost-connection reaper stays opt-in (0 = off).
+    expect(s.keepaliveInterval).toBe(30);
+    expect(s.keepaliveCountMax).toBe(3);
+    expect(s.maxSessions).toBe(10);
+    expect(s.idleTimeout).toBe(1800);
     expect(s.loginGraceTime).toBe(30);
+    expect(s.maxStartups).toBe(100);
+    expect(s.unusedConnTimeout).toBe(0);
     expect(s.bannerEnable).toBe(false);
     expect(s.banner).toBe('');
     expect(s.userLimit).toBe(0);

@@ -67,6 +67,12 @@ func validateSshSettings(m map[string]any) error {
 	if err := checkSeconds(m, "loginGraceTime", 3600); err != nil {
 		return err
 	}
+	if err := checkSeconds(m, "maxStartups", 4096); err != nil {
+		return err
+	}
+	if err := checkSeconds(m, "unusedConnTimeout", 86400); err != nil {
+		return err
+	}
 	if _, _, err := optBool(m, "bannerEnable"); err != nil {
 		return err
 	}

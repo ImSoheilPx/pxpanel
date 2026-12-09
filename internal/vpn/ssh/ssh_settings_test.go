@@ -22,13 +22,15 @@ import (
 func TestSshExtraSettingsRoundTrip(t *testing.T) {
 	const body = `{"userLimit":2,"userLimitStrategy":"reject","externalProxy":[],` +
 		`"keepaliveInterval":15,"keepaliveCountMax":5,"maxSessions":4,"idleTimeout":120,` +
-		`"loginGraceTime":45,"bannerEnable":true,"banner":"welcome to the gateway","clients":[]}`
+		`"loginGraceTime":45,"maxStartups":200,"unusedConnTimeout":600,` +
+		`"bannerEnable":true,"banner":"welcome to the gateway","clients":[]}`
 	var st sshSettings
 	if err := json.Unmarshal([]byte(body), &st); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	if st.KeepaliveInterval != 15 || st.KeepaliveCountMax != 5 || st.MaxSessions != 4 ||
-		st.IdleTimeout != 120 || st.LoginGraceTime != 45 || !st.BannerEnable ||
+		st.IdleTimeout != 120 || st.LoginGraceTime != 45 || st.MaxStartups != 200 ||
+		st.UnusedConnTimeout != 600 || !st.BannerEnable ||
 		st.Banner != "welcome to the gateway" {
 		t.Fatalf("round-trip lost values: %+v", st)
 	}
@@ -43,7 +45,8 @@ func TestSshExtraSettingsRoundTrip(t *testing.T) {
 	}
 	for _, key := range []string{
 		"keepaliveInterval", "keepaliveCountMax", "maxSessions",
-		"idleTimeout", "loginGraceTime", "banner", "bannerEnable",
+		"idleTimeout", "loginGraceTime", "maxStartups", "unusedConnTimeout",
+		"banner", "bannerEnable",
 	} {
 		if _, ok := again[key]; !ok {
 			t.Errorf("marshalled settings lost %q: %s", key, out)
@@ -64,6 +67,12 @@ func TestSshPolicyDefaults(t *testing.T) {
 	if p.loginGraceTime != sshDefaultLoginGraceTime {
 		t.Errorf("loginGraceTime = %d, want default %d", p.loginGraceTime, sshDefaultLoginGraceTime)
 	}
+	if p.maxStartups != sshDefaultMaxStartups {
+		t.Errorf("maxStartups = %d, want default %d", p.maxStartups, sshDefaultMaxStartups)
+	}
+	if p.unusedConnTimeout != 0 {
+		t.Errorf("unusedConnTimeout = %d, want off (0)", p.unusedConnTimeout)
+	}
 	if _, ok := p.bannerText(); ok {
 		t.Error("an absent banner must serve nothing")
 	}
@@ -72,7 +81,7 @@ func TestSshPolicyDefaults(t *testing.T) {
 	// reading instead of breaking the time math downstream.
 	pn := policyFromSettings(&sshSettings{
 		KeepaliveInterval: -5, KeepaliveCountMax: -1, MaxSessions: -3,
-		IdleTimeout: -7, LoginGraceTime: -9,
+		IdleTimeout: -7, LoginGraceTime: -9, MaxStartups: -11, UnusedConnTimeout: -13,
 	})
 	if pn.keepaliveInterval != 0 || pn.maxSessions != 0 || pn.idleTimeout != 0 {
 		t.Errorf("negatives did not clamp: %+v", pn)
@@ -80,10 +89,17 @@ func TestSshPolicyDefaults(t *testing.T) {
 	if pn.keepaliveCountMax != sshDefaultKeepaliveCountMax || pn.loginGraceTime != sshDefaultLoginGraceTime {
 		t.Errorf("negative count/grace did not resolve to the defaults: %+v", pn)
 	}
+	if pn.maxStartups != sshDefaultMaxStartups {
+		t.Errorf("negative maxStartups did not resolve to the default: %+v", pn)
+	}
+	if pn.unusedConnTimeout != 0 {
+		t.Errorf("negative unusedConnTimeout did not clamp to off: %+v", pn)
+	}
 
 	// Explicit values survive.
-	pv := policyFromSettings(&sshSettings{KeepaliveCountMax: 7, LoginGraceTime: 60, MaxSessions: 3})
-	if pv.keepaliveCountMax != 7 || pv.loginGraceTime != 60 || pv.maxSessions != 3 {
+	pv := policyFromSettings(&sshSettings{KeepaliveCountMax: 7, LoginGraceTime: 60, MaxSessions: 3, MaxStartups: 25, UnusedConnTimeout: 300})
+	if pv.keepaliveCountMax != 7 || pv.loginGraceTime != 60 || pv.maxSessions != 3 ||
+		pv.maxStartups != 25 || pv.unusedConnTimeout != 300 {
 		t.Errorf("explicit values were overridden: %+v", pv)
 	}
 }
@@ -112,14 +128,18 @@ func TestSshValidateExtraSettings(t *testing.T) {
 		wantErr bool
 	}{
 		{"all absent", `{"clients":[]}`, false},
-		{"sane values", `{"keepaliveInterval":10,"keepaliveCountMax":3,"maxSessions":8,"idleTimeout":300,"loginGraceTime":30,"bannerEnable":true,"banner":"hi","clients":[]}`, false},
-		{"zeros are the off/default reading", `{"keepaliveInterval":0,"keepaliveCountMax":0,"maxSessions":0,"idleTimeout":0,"loginGraceTime":0,"clients":[]}`, false},
+		{"sane values", `{"keepaliveInterval":10,"keepaliveCountMax":3,"maxSessions":8,"idleTimeout":300,"loginGraceTime":30,"maxStartups":100,"unusedConnTimeout":600,"bannerEnable":true,"banner":"hi","clients":[]}`, false},
+		{"zeros are the off/default reading", `{"keepaliveInterval":0,"keepaliveCountMax":0,"maxSessions":0,"idleTimeout":0,"loginGraceTime":0,"maxStartups":0,"unusedConnTimeout":0,"clients":[]}`, false},
 		{"negative keepalive", `{"keepaliveInterval":-1,"clients":[]}`, true},
 		{"negative idle", `{"idleTimeout":-1,"clients":[]}`, true},
 		{"negative maxSessions", `{"maxSessions":-1,"clients":[]}`, true},
+		{"negative maxStartups", `{"maxStartups":-1,"clients":[]}`, true},
+		{"negative unusedConnTimeout", `{"unusedConnTimeout":-1,"clients":[]}`, true},
 		{"keepaliveCountMax past bound", `{"keepaliveCountMax":65,"clients":[]}`, true},
 		{"maxSessions past bound", `{"maxSessions":1025,"clients":[]}`, true},
 		{"loginGraceTime past bound", `{"loginGraceTime":3601,"clients":[]}`, true},
+		{"maxStartups past bound", `{"maxStartups":4097,"clients":[]}`, true},
+		{"unusedConnTimeout past bound", `{"unusedConnTimeout":86401,"clients":[]}`, true},
 		{"string where a number belongs", `{"keepaliveInterval":"","clients":[]}`, true},
 		{"banner of the wrong type", `{"banner":5,"clients":[]}`, true},
 		{"bannerEnable of the wrong type", `{"bannerEnable":"yes","clients":[]}`, true},
@@ -303,6 +323,142 @@ func TestSshIdleWatchdogSparesActiveConnections(t *testing.T) {
 		t.Fatal("an active connection was dropped")
 	default:
 	}
+}
+
+// An authenticated connection that has held no channel for the unused-connection
+// window is dropped: the ghost-connection reaper.
+func TestSshUnusedConnWatchdogDropsChannellessConnections(t *testing.T) {
+	sess := &sshSession{email: "a@t", inboundId: 1, done: make(chan struct{})}
+	dropped := make(chan struct{})
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+
+	start := time.Now()
+	go sshUnusedConnWatchdog(sess, 150*time.Millisecond, done, func() { close(dropped) })
+
+	select {
+	case <-dropped:
+		if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
+			t.Errorf("dropped after %v, before the unused window elapsed", elapsed)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a channel-less connection was not dropped")
+	}
+}
+
+// A connection carrying channels is spared, and a connection whose channels
+// drained gets a fresh unused clock instead of dropping for the old one.
+func TestSshUnusedConnWatchdogSparesChannelHoldingConnections(t *testing.T) {
+	sess := &sshSession{email: "a@t", inboundId: 1, done: make(chan struct{})}
+	dropped := make(chan struct{})
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+
+	go sshUnusedConnWatchdog(sess, 200*time.Millisecond, done, func() { close(dropped) })
+
+	// Channels open: no drop for the whole window (the idle watchdog governs
+	// channel traffic, not this one).
+	sess.channels.Store(1)
+	for i := 0; i < 5; i++ {
+		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-dropped:
+			t.Fatal("a connection with an open channel was dropped")
+		default:
+		}
+	}
+
+	// Channels drain: the unused clock restarts from the drain, so the window
+	// that elapsed while idle does not fire immediately.
+	sess.channels.Store(0)
+	start := time.Now()
+	select {
+	case <-dropped:
+		if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
+			t.Errorf("dropped %v after the channels drained, before a fresh window", elapsed)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a drained connection was never dropped")
+	}
+}
+
+// MaxStartups drops the connection that arrives while the cap of mid-handshake
+// connections is full, and frees the slot once a handshake finishes.
+func TestSshMaxStartupsDropsOverflowingHandshakes(t *testing.T) {
+	hk, err := generateSshHostKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.ParsePrivateKey([]byte(hk))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &ssh.ServerConfig{
+		// A dummy callback: NewServerConn refuses a config with no auth methods
+		// at all, and this test only needs the handshake PARKED (the client
+		// never sends its version), never completed.
+		PasswordCallback: func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) {
+			return nil, fmt.Errorf("no auth in this test")
+		},
+	}
+	cfg.AddHostKey(signer)
+	srv := &sshServer{
+		policy: sshPolicy{maxStartups: 1, loginGraceTime: 10},
+		cfg:    cfg,
+	}
+
+	// Connection A: enters the handshake and blocks there (the client never
+	// speaks), holding the single MaxStartups slot. A real loopback TCP pair:
+	// net.Pipe's synchronous semantics deadlock the version exchange instead of
+	// parking the handshake mid-read.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	aClient, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = aClient.Close() })
+	a, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	go sshMgr.handleConn(srv, a)
+	for i := 0; i < 25; i++ {
+		time.Sleep(10 * time.Millisecond)
+		t.Logf("poll %d: pendingAuth=%d", i, srv.pendingAuth.Load())
+	}
+
+	// Connection B: arrives while the slot is held — dropped pre-handshake.
+	b, bClient := net.Pipe()
+	if srv.pendingAuth.Load() != 1 {
+		t.Fatalf("pendingAuth = %d, want 1 while A is mid-handshake", srv.pendingAuth.Load())
+	}
+	sshMgr.handleConn(srv, b)
+	if srv.pendingAuth.Load() != 1 {
+		t.Fatalf("pendingAuth = %d after the overflow drop, want 1", srv.pendingAuth.Load())
+	}
+	// B was closed without a single handshake byte back: the read side sees EOF.
+	if err := bClient.SetReadDeadline(time.Now().Add(time.Second)); err == nil {
+		buf := make([]byte, 1)
+		if _, err := bClient.Read(buf); err == nil {
+			t.Fatal("the overflowing connection was not closed pre-handshake")
+		}
+	}
+	bClient.Close()
+
+	// A's handshake ends (the client hangs up): the slot is released.
+	aClient.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if srv.pendingAuth.Load() == 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("pendingAuth = %d after A's handshake ended, want 0", srv.pendingAuth.Load())
 }
 
 // TestSshReconcileRebindsOnSettingsChange drives reconcile without a database: the

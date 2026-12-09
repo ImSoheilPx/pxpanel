@@ -149,6 +149,19 @@ type sshSettings struct {
 	// authenticating within that window. 0/absent = the default 30. Replaces the
 	// hardcoded 20-second handshake deadline the gateway first shipped with.
 	LoginGraceTime int `json:"loginGraceTime"` // 0 = default (30), else 1..3600
+	// MaxStartups caps the concurrent UNAUTHENTICATED connections the listener
+	// holds mid-handshake — OpenSSH's MaxStartups (its "full" bound; the
+	// start:rate random early drop is not reproduced). A connection beyond the
+	// cap is closed immediately instead of entering the handshake, so a
+	// connection flood cannot park unbounded goroutines for LoginGraceTime
+	// seconds each. 0/absent = the OpenSSH-inspired default of 100.
+	MaxStartups int `json:"maxStartups"` // 0 = default (100), else 1..4096
+	// UnusedConnTimeout, in seconds, closes an AUTHENTICATED connection that
+	// has held no direct-tcpip channel at all for that long — OpenSSH 9.2's
+	// UnusedConnectionTimeout. Such a connection occupies its User-Limit device
+	// slot while the idle watchdog (which only watches channel traffic) never
+	// fires; this is the ghost-connection reaper. 0/absent = off.
+	UnusedConnTimeout int `json:"unusedConnTimeout"` // 0 = off, else 1..86400
 	// Banner/BannerEnable: an operator text served to the client before
 	// authentication (ServerConfig.BannerCallback). Empty or disabled serves
 	// nothing. Mirrors OpenSSH's Banner, not a legal notice requirement — the
@@ -166,6 +179,10 @@ const (
 	sshDefaultKeepaliveCountMax = 3
 	// sshDefaultLoginGraceTime: OpenSSH's LoginGraceTime default.
 	sshDefaultLoginGraceTime = 30
+	// sshDefaultMaxStartups: the concurrent unauthenticated-connection cap the
+	// listener enforces when the setting is absent — OpenSSH's MaxStartups
+	// "full" upper bound.
+	sshDefaultMaxStartups = 100
 	// sshMaxBannerBytes bounds the banner text; it travels on the wire before auth
 	// and a megabyte of it would be an amplification vector, not a notice.
 	sshMaxBannerBytes = 4096
@@ -181,6 +198,8 @@ type sshPolicy struct {
 	maxSessions       int // concurrent direct-tcpip channels, 0 = unlimited
 	idleTimeout       int // seconds, 0 = off
 	loginGraceTime    int // seconds
+	maxStartups       int // concurrent mid-handshake connections (default 100)
+	unusedConnTimeout int // seconds a channel-less connection may linger, 0 = off
 	banner            string
 	bannerEnable      bool
 }
@@ -197,6 +216,8 @@ func policyFromSettings(st *sshSettings) sshPolicy {
 		maxSessions:       st.MaxSessions,
 		idleTimeout:       st.IdleTimeout,
 		loginGraceTime:    st.LoginGraceTime,
+		maxStartups:       st.MaxStartups,
+		unusedConnTimeout: st.UnusedConnTimeout,
 		banner:            st.Banner,
 		bannerEnable:      st.BannerEnable,
 	}
@@ -214,6 +235,12 @@ func policyFromSettings(st *sshSettings) sshPolicy {
 	}
 	if p.loginGraceTime <= 0 {
 		p.loginGraceTime = sshDefaultLoginGraceTime
+	}
+	if p.maxStartups <= 0 {
+		p.maxStartups = sshDefaultMaxStartups
+	}
+	if p.unusedConnTimeout < 0 {
+		p.unusedConnTimeout = 0
 	}
 	return p
 }

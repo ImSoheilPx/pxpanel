@@ -99,12 +99,15 @@ const PROTOCOL_FIELDS: Record<VpnProtocol, FieldDef[]> = {
     { key: 'externalProxy', kind: 'bool' },
     { key: 'userLimit', kind: 'number', min: 0 },
     // Server-side connection hygiene: 0 disables keepalives / the session cap /
-    // the idle deadline, loginGraceTime defaults to 30s server-side.
+    // the idle deadline, loginGraceTime defaults to 30s server-side,
+    // maxStartups to 100 (OpenSSH's MaxStartups full bound).
     { key: 'keepaliveInterval', kind: 'number', min: 0 },
     { key: 'keepaliveCountMax', kind: 'number', min: 0 },
     { key: 'maxSessions', kind: 'number', min: 0 },
     { key: 'idleTimeout', kind: 'number', min: 0 },
     { key: 'loginGraceTime', kind: 'number', min: 0 },
+    { key: 'maxStartups', kind: 'number', min: 0 },
+    { key: 'unusedConnTimeout', kind: 'number', min: 0 },
     { key: 'bannerEnable', kind: 'bool' },
     { key: 'banner', kind: 'text', showWhen: 'bannerEnable' },
   ],
