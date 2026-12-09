@@ -145,8 +145,8 @@ func TestFillProtocolDefaultsMtproto(t *testing.T) {
 	if err := cs.fillProtocolDefaults(c2, &model.Inbound{Protocol: model.MTProto, Settings: `{}`}); err != nil {
 		t.Fatal(err)
 	}
-	if len(c2.Secret) != 34 || !strings.HasPrefix(c2.Secret, "ee") {
-		t.Fatalf("a domainless inbound still mints the ee+middle secret, got %q", c2.Secret)
+	if len(c2.Secret) != 32 || !strings.HasPrefix(c2.Secret, "ee") {
+		t.Fatalf("a domainless inbound still mints the canonical ee secret, got %q", c2.Secret)
 	}
 }
 
