@@ -751,14 +751,6 @@ func frontingDomain(domain string) string {
 	return domain
 }
 
-func mtprotoRandomMiddle() string {
-	buf := make([]byte, 16)
-	if _, err := rand.Read(buf); err != nil {
-		panic(fmt.Errorf("mtproto: crypto/rand read failed: %w", err))
-	}
-	return hex.EncodeToString(buf)
-}
-
 // mtprotoSecretMiddle returns the canonical stored identity (the 30 hex
 // characters behind an "ee"/"dd" prefix) when the value is well-formed,
 // otherwise "". Callers decide what an empty result means — the panel never
