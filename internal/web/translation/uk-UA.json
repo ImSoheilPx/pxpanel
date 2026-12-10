@@ -2920,7 +2920,12 @@
       "allowExternalProxyHint": "Let this reseller's clients use the external proxy feature.",
       "allowOverviewHint": "Let this reseller see the main traffic overview page.",
       "allowOverviewManageHint": "Let this reseller also manage (not just view) inbounds on the overview.",
-      "inboundsHint": "Inbounds this reseller may create clients on. Empty means none."
+      "inboundsHint": "Inbounds this reseller may create clients on. Empty means none.",
+      "searchPlaceholder": "Пошук за іменем або ніком",
+      "statsResellers": "Реселери",
+      "statsAvailable": "Доступно",
+      "statsSpent": "Витрачено",
+      "enable": "Активний"
     },
     "admins": {
       "title": "Admins",
