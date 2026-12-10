@@ -3,8 +3,8 @@ package job
 import (
 	"github.com/ImSoheilPx/pxpanel/internal/logger"
 	"github.com/ImSoheilPx/pxpanel/internal/mtproto"
-	"github.com/ImSoheilPx/pxpanel/internal/web/websocket"
 	"github.com/ImSoheilPx/pxpanel/internal/web/service"
+	"github.com/ImSoheilPx/pxpanel/internal/web/websocket"
 	"github.com/ImSoheilPx/pxpanel/internal/xray"
 )
 
