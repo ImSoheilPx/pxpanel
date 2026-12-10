@@ -130,6 +130,12 @@ type Status struct {
 	PublicIP struct {
 		IPv4 string `json:"ipv4"`
 		IPv6 string `json:"ipv6"`
+		// LocalIPv4s lists every IPv4 address assigned to the host's own
+		// interfaces (loopback excluded, sorted, deduplicated). A host can carry
+		// several — a primary egress address plus NAT/panel-facing secondaries —
+		// and operators reference each of them, so Overview shows all of them
+		// next to the detected public address.
+		LocalIPv4s []string `json:"localIPv4s"`
 	} `json:"publicIP"`
 	AppStats struct {
 		Threads uint32 `json:"threads"`
@@ -164,6 +170,8 @@ type ServerService struct {
 	ipv4Fixed          bool
 	ipv6Fixed          bool
 	ipv6RetryInterval  time.Duration
+	localIPv4Cached    []string
+	localIPv4CachedAt  time.Time
 	publicIPLookupDone chan struct{}
 	mu                 sync.Mutex
 	lastCPUTimes       cpu.TimesStat
@@ -658,6 +666,63 @@ func (s *ServerService) publicIPs() (ipv4 string, ipv6 string) {
 	return s.cachedIPv4, s.cachedIPv6
 }
 
+// localIPv4ListTTL caches the interface address walk: the status ticker runs
+// every couple of seconds and net.Interfaces is a syscall walk, while interface
+// addresses change only when an operator re-configures the host.
+const localIPv4ListTTL = 30 * time.Second
+
+// localIPv4s lists every IPv4 address assigned to the host's own interfaces
+// (loopback excluded, deduplicated, sorted). The public-echo lookup above
+// answers "what do remote peers see"; this answers "what addresses does this
+// host answer on" — on a host carrying several secondaries all of them are
+// referenced by operators, so Overview lists each.
+func (s *ServerService) localIPv4s() []string {
+	s.mu.Lock()
+	if s.localIPv4CachedAt.After(time.Now().Add(-localIPv4ListTTL)) {
+		out := s.localIPv4Cached
+		s.mu.Unlock()
+		return out
+	}
+	s.mu.Unlock()
+
+	seen := map[string]bool{}
+	addrs := make([]string, 0, 4)
+	if interfaces, err := stdnet.Interfaces(); err == nil {
+		for _, ifc := range interfaces {
+			if ifc.Flags&stdnet.FlagLoopback != 0 || ifc.Flags&stdnet.FlagUp == 0 {
+				continue
+			}
+			ifaceAddrs, err := ifc.Addrs()
+			if err != nil {
+				continue
+			}
+			for _, a := range ifaceAddrs {
+				ipNet, ok := a.(*stdnet.IPNet)
+				if !ok {
+					if ip, ok := a.(*stdnet.IPAddr); ok {
+						ipNet = &stdnet.IPNet{IP: ip.IP}
+					} else {
+						continue
+					}
+				}
+				ip4 := ipNet.IP.To4()
+				if ip4 == nil || seen[string(ip4)] {
+					continue
+				}
+				seen[string(ip4)] = true
+				addrs = append(addrs, ip4.String())
+			}
+		}
+	}
+	slices.Sort(addrs)
+
+	s.mu.Lock()
+	s.localIPv4Cached = addrs
+	s.localIPv4CachedAt = time.Now()
+	s.mu.Unlock()
+	return addrs
+}
+
 func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	now := time.Now()
 	status := &Status{
@@ -796,6 +861,7 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 
 	s.resolvePublicIPsInBackground()
 	status.PublicIP.IPv4, status.PublicIP.IPv6 = s.publicIPs()
+	status.PublicIP.LocalIPv4s = s.localIPv4s()
 
 	// Xray status
 	if s.xrayService.IsXrayRunning() {

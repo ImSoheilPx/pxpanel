@@ -2816,7 +2816,7 @@
         "bannerEnable": "认证前横幅",
         "bannerEnableHint": "在认证之前向客户端发送横幅消息。 开启后请在下方填写文本；建议不超过 20 行。",
         "banner": "横幅文本",
-        "bannerHint": "客户端在登录前看到的文本，例如维护公告。 例如：“仅限授权访问，所有活动均被记录。”",
+        "bannerHint": "客户端在登录前看到的文本，例如维护公告。 例如：“仅限授权访问，所有活动均被记录。” 由连接客户端数据填充的变量：{email}、{used}、{total}、{remaining}、{expiryDate}、{expiryIn}、{now}。ANSI 转义序列原样透传，支持颜色的客户端会显示彩色。",
         "port": "Web 代理端口",
         "portHint": "Web 代理中继监听、分享链接对外公布的端口。 0 = 跟随入站监听端口；链接省略端口时 Telegram 按 443 处理。",
         "host": "主机",

@@ -2816,7 +2816,7 @@
         "bannerEnable": "Banner pra-autentikasi",
         "bannerEnableHint": "Mengirim pesan banner ke klien sebelum autentikasi. Aktifkan lalu isi teks di bawah; jaga di bawah 20 baris.",
         "banner": "Teks banner",
-        "bannerHint": "Teks yang ditampilkan ke klien sebelum login, mis. pemberitahuan pemeliharaan. Mis. “Akses hanya untuk yang berwenang. Aktivitas dicatat.”",
+        "bannerHint": "Teks yang ditampilkan ke klien sebelum login, mis. pemberitahuan pemeliharaan. Mis. “Akses hanya untuk yang berwenang. Aktivitas dicatat.” Variabel yang diisi data klien yang terhubung: {email}, {used}, {total}, {remaining}, {expiryDate}, {expiryIn}, {now}. Urutan ANSI diteruskan apa adanya; klien yang mendukung warna merendernya.",
         "port": "Port proxy web",
         "portHint": "Port yang dilayani relay proxy web dan diiklankan tautan berbagi. 0 = mengikuti port listen inbound; jika link tanpa port, Telegram mengasumsikan 443.",
         "host": "Host",

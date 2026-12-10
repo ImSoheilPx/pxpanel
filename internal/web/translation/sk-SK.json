@@ -2816,7 +2816,7 @@
         "bannerEnable": "Banner pred prihlásením",
         "bannerEnableHint": "Posiela klientom banner pred autentifikáciou. Zapnite a vyplňte text nižšie; udržujte pod 20 riadkami.",
         "banner": "Text banneru",
-        "bannerHint": "Text zobrazený klientovi pred prihlásením, napr. oznam o údržbe. Napr. „Prístup len pre autorizovaných. Aktivita sa zaznamenáva.“",
+        "bannerHint": "Text zobrazený klientovi pred prihlásením, napr. oznam o údržbe. Napr. „Prístup len pre autorizovaných. Aktivita sa zaznamenáva.“ Premenné, ktoré vyplňujú údaje pripájajúceho sa klienta: {email}, {used}, {total}, {remaining}, {expiryDate}, {expiryIn}, {now}. ANSI sekvencie prechádzajú nezmenené; klienti s farbami ich zobrazia farebne.",
         "port": "Port web proxy",
         "portHint": "Port, na ktorom web proxy relay počúva a ktorý zdieľaný link inzeruje. 0 = port inboundu; ak linka port vynechá, Telegram predpokladá 443.",
         "host": "Host",

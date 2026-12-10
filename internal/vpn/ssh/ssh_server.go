@@ -270,9 +270,18 @@ func (m *sshManager) startServer(svc *SshService, inbound *model.Inbound) (*sshS
 	}
 	// The pre-auth banner, straight from the settings snapshot (OpenSSH's Banner).
 	// The text is captured here rather than read through the closure so the served
-	// banner is exactly the one this snapshot was built from.
+	// banner is exactly the one this snapshot was built from. When the template
+	// carries per-client placeholders, RenderBanner resolves them for the
+	// identity the client already sent with its first auth attempt; a template
+	// without placeholders renders to the same string either way.
 	if text, ok := policy.bannerText(); ok {
-		cfg.BannerCallback = func(ssh.ConnMetadata) string { return text }
+		cfg.BannerCallback = func(conn ssh.ConnMetadata) string {
+			user := ""
+			if conn != nil {
+				user = conn.User()
+			}
+			return svc.RenderBanner(inbound.Id, text, user)
+		}
 	}
 	cfg.AddHostKey(signer)
 	srv.cfg = cfg

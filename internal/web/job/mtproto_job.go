@@ -3,6 +3,7 @@ package job
 import (
 	"github.com/ImSoheilPx/pxpanel/internal/logger"
 	"github.com/ImSoheilPx/pxpanel/internal/mtproto"
+	"github.com/ImSoheilPx/pxpanel/internal/web/websocket"
 	"github.com/ImSoheilPx/pxpanel/internal/web/service"
 	"github.com/ImSoheilPx/pxpanel/internal/xray"
 )
@@ -75,6 +76,16 @@ func (j *MtprotoJob) Run() {
 		if _, _, err := j.inboundService.AddTrafficSample(traffics, clientTraffics); err != nil {
 			logger.Warning("mtproto job: add traffic failed:", err)
 		}
+	}
+
+	// The mtg sidecar is invisible to the Xray stats the local speed poll
+	// reads, so without this the inbounds list shows no live throughput for
+	// mtproto. Same delta array the accounting just stored, scoped to the
+	// mtproto tags on the client — the router merges it into its own speed
+	// scope so neither source clobbers the other. Every tick broadcasts (an
+	// empty array clears idle inbounds) so no stale rate outlives the traffic.
+	if websocket.HasClients() {
+		websocket.BroadcastTraffic(map[string]any{"mtprotoTraffics": traffics})
 	}
 
 	j.inboundService.RefreshLocalOnlineClients(onlineEmails, activeTags)

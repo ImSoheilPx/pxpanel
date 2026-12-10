@@ -2816,7 +2816,7 @@
         "bannerEnable": "Banner pré-autenticação",
         "bannerEnableHint": "Envia uma mensagem de banner aos clientes antes da autenticação. Ative e preencha o texto abaixo; mantenha abaixo de 20 linhas.",
         "banner": "Texto do banner",
-        "bannerHint": "Texto mostrado ao cliente antes do login, ex.: aviso de manutenção. Ex.: “Acesso somente para autorizados. A atividade é registrada.”",
+        "bannerHint": "Texto mostrado ao cliente antes do login, ex.: aviso de manutenção. Ex.: “Acesso somente para autorizados. A atividade é registrada.” Variáveis preenchidas com os dados do cliente que conecta: {email}, {used}, {total}, {remaining}, {expiryDate}, {expiryIn}, {now}. Sequências ANSI passam intactas; clientes com cor as renderizam.",
         "port": "Porta do proxy web",
         "portHint": "Porta que o relay do proxy web atende e que o link de compartilhamento anuncia. 0 = porta de escuta do inbound; se o link omitir a porta, o Telegram assume 443.",
         "host": "Host",

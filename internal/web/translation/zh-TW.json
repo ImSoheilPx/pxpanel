@@ -2816,7 +2816,7 @@
         "bannerEnable": "認證前橫幅",
         "bannerEnableHint": "在認證之前向用戶端發送橫幅訊息。 開啟後請在下方填寫文字；建議不超過 20 行。",
         "banner": "橫幅文字",
-        "bannerHint": "用戶端在登入前看到的文字，例如維護公告。 例如：「僅限授權存取，所有活動均會記錄。」",
+        "bannerHint": "用戶端在登入前看到的文字，例如維護公告。 例如：「僅限授權存取，所有活動均會記錄。」 由連線用戶端資料填入的變數：{email}、{used}、{total}、{remaining}、{expiryDate}、{expiryIn}、{now}。ANSI 轉義序列原樣透傳，支援顏色的用戶端會顯示彩色。",
         "port": "Web 代理連接埠",
         "portHint": "Web 代理中繼監聽、分享連結對外公佈的連接埠。 0 = 跟隨入站監聽埠；連結省略埠時 Telegram 以 443 計。",
         "host": "主機",

@@ -2816,7 +2816,7 @@
         "bannerEnable": "Kimlik öncesi banner",
         "bannerEnableHint": "Kimlik doğrulamadan önce istemcilere banner mesajı gönderir. Açın ve aşağıdaki metni doldurun; 20 satırın altında tutun.",
         "banner": "Banner metni",
-        "bannerHint": "Girişten önce istemciye gösterilen metin, örn. bakım duyurusu. Örn. “Yalnızca yetkili erişim. Etkinlikler kaydedilir.”",
+        "bannerHint": "Girişten önce istemciye gösterilen metin, örn. bakım duyurusu. Örn. “Yalnızca yetkili erişim. Etkinlikler kaydedilir.” Bağlanan istemcinin verisinin doldurduğu değişkenler: {email}, {used}, {total}, {remaining}, {expiryDate}, {expiryIn}, {now}. ANSI kaçış dizileri aynen iletilir; renk destekleyen istemciler renkli gösterir.",
         "port": "Web proxy bağlantı noktası",
         "portHint": "Web proxy relay'in hizmet verdiği ve paylaşım bağlantısının duyurduğu bağlantı noktası. 0 = inbound dinleme portu; bağlantıda bağlantı noktası yoksa Telegram 443 varsayar.",
         "host": "Ana makine",

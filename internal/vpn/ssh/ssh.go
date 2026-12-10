@@ -47,11 +47,14 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ImSoheilPx/pxpanel/internal/database/model"
+	"github.com/ImSoheilPx/pxpanel/internal/util/common"
 	"github.com/ImSoheilPx/pxpanel/internal/util/json_util"
 	"github.com/ImSoheilPx/pxpanel/internal/xray"
 
@@ -276,6 +279,132 @@ type sshClient struct {
 	// only LOWER it (resolveUserLimitOverride). SSH has no address pool, so nothing here
 	// can collide; the rule is shared so one number means one thing across the panel.
 	UserLimitOverride *int `json:"userLimitOverride"`
+}
+
+// BannerData is the per-client information a banner template can carry.
+// Values are pre-formatted for the wire: the banner travels before (or during)
+// authentication and goes to a human's terminal, not to a parser.
+type BannerData struct {
+	Email      string // routing + accounting identity
+	Used       string // up+down consumed, human size
+	Total      string // quota, human size; "unlimited" when 0
+	Remaining  string // total-used, human size; "unlimited" when no quota
+	ExpiryDate string // "2006-01-02"; "never" when the account has no expiry
+	ExpiryIn   string // "12d"; "-" when the account has no expiry
+}
+
+// bannerPlaceholders are the template variables RenderBanner substitutes, in
+// the order the hint documents them. The braces form is deliberate: plain and
+// language-neutral, and ANSI escape sequences the operator adds around them
+// pass through verbatim — clients that render colors show colors, the rest
+// show plain text.
+var bannerPlaceholders = []struct{ token, key string }{
+	{"{email}", "Email"},
+	{"{used}", "Used"},
+	{"{total}", "Total"},
+	{"{remaining}", "Remaining"},
+	{"{expiryDate}", "ExpiryDate"},
+	{"{expiryIn}", "ExpiryIn"},
+	{"{now}", "Now"},
+}
+
+// renderBanner substitutes the banner template's per-client placeholders with
+// the data the provider gathered for the connecting identity. Unknown
+// placeholders are left untouched, so an operator's literal braces survive.
+func renderBanner(template string, data BannerData) string {
+	values := map[string]string{
+		"Email":      data.Email,
+		"Used":       data.Used,
+		"Total":      data.Total,
+		"Remaining":  data.Remaining,
+		"ExpiryDate": data.ExpiryDate,
+		"ExpiryIn":   data.ExpiryIn,
+		"Now":        time.Now().Format("2006-01-02 15:04"),
+	}
+	out := template
+	for _, p := range bannerPlaceholders {
+		out = strings.ReplaceAll(out, p.token, values[p.key])
+	}
+	return out
+}
+
+// RenderBanner resolves the connecting identity to its accounting row and
+// substitutes the template. The username is known during authentication (SSH
+// clients send it with the first auth attempt), which is exactly what makes
+// per-client banners possible in the pre-auth window. A username that matches
+// no account serves the template verbatim rather than a half-empty render.
+func (s *SshService) RenderBanner(inboundId int, template, username string) string {
+	data, ok := s.bannerDataFor(inboundId, username)
+	if !ok {
+		return template
+	}
+	return renderBanner(template, data)
+}
+
+// bannerDataFor maps the login username to the client's email and its
+// accounting row (the xray counters the SSH relay folds its usage into).
+// The template fields come straight from that row so the banner never shows
+// data the accounting disagrees with.
+func (s *SshService) bannerDataFor(inboundId int, username string) (BannerData, bool) {
+	// No database (tests, panel-only builds): the banner renders as the bare
+	// template. Same reading getDisabledEmails gives an absent store.
+	if vpn.DB() == nil {
+		return BannerData{}, false
+	}
+	inbound, err := s.getInbound(inboundId)
+	if err != nil || inbound == nil {
+		return BannerData{}, false
+	}
+	settings, err := s.parseSettings(inbound)
+	if err != nil {
+		return BannerData{}, false
+	}
+	email := ""
+	for _, c := range settings.Clients {
+		if c.ID == username {
+			email = c.Email
+			break
+		}
+	}
+	if email == "" {
+		return BannerData{}, false
+	}
+
+	data := BannerData{
+		Email:      email,
+		Used:       common.FormatTraffic(0),
+		Total:      "unlimited",
+		Remaining:  "unlimited",
+		ExpiryDate: "never",
+		ExpiryIn:   "-",
+	}
+	db := vpn.DB()
+	if db == nil {
+		return data, true
+	}
+	var ct xray.ClientTraffic
+	if err := db.Where("email = ?", email).First(&ct).Error; err != nil {
+		return data, true
+	}
+	data.Used = common.FormatTraffic(ct.Up + ct.Down)
+	if ct.Total > 0 {
+		data.Total = common.FormatTraffic(ct.Total)
+		if used := ct.Up + ct.Down; used < ct.Total {
+			data.Remaining = common.FormatTraffic(ct.Total - used)
+		} else {
+			data.Remaining = common.FormatTraffic(0)
+		}
+	}
+	if ct.ExpiryTime > 0 {
+		expiry := time.UnixMilli(ct.ExpiryTime)
+		data.ExpiryDate = expiry.Format("2006-01-02")
+		if days := int(math.Ceil(time.Until(expiry).Hours() / 24)); days > 0 {
+			data.ExpiryIn = fmt.Sprintf("%dd", days)
+		} else {
+			data.ExpiryIn = "0d"
+		}
+	}
+	return data, true
 }
 
 // GetSshInbounds returns every SSH inbound.

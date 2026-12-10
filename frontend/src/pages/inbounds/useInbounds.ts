@@ -15,6 +15,10 @@ import { DefaultsPayloadSchema, type DefaultsPayload } from '@/schemas/defaults'
 import type { InboundSpeedEntry } from './list/types';
 import { TRAFFIC_POLL_INTERVAL_S } from '@/lib/traffic/poll-interval';
 
+// The mtproto job polls its mtg sidecars on a 10s cadence (web.go cadenceMtproto),
+// twice the Xray traffic window — its deltas divide by 10, not 5.
+const MTPROTO_TRAFFIC_INTERVAL_S = 10;
+
 export interface SubSettings {
   enable: boolean;
   subTitle: string;
@@ -441,6 +445,7 @@ export function useInbounds() {
     const p = payload as {
       traffics?: TrafficDelta[];
       nodeTraffics?: TrafficDelta[];
+      mtprotoTraffics?: TrafficDelta[];
       onlineClients?: string[];
       onlineByGuid?: Record<string, string[]>;
       activeInbounds?: Record<string, string[]>;
@@ -460,14 +465,18 @@ export function useInbounds() {
     if (p.lastOnlineMap && typeof p.lastOnlineMap === 'object') {
       setLastOnlineMap((prev) => ({ ...prev, ...p.lastOnlineMap! }));
     }
-    // Speed arrives from two independent 5s polls: the local Xray poll sends
-    // `traffics` (local inbounds) and the node sync sends `nodeTraffics` (node
-    // inbounds). Each replaces speed only within its own scope so the two don't
-    // clobber each other; an idle in-scope inbound — absent from its payload —
-    // clears instead of showing a stale value.
+    // Speed arrives from three independent polls: the local Xray poll sends
+    // `traffics` (local Xray-metered inbounds, 5s), the node sync sends
+    // `nodeTraffics` (node inbounds, 5s), and the mtproto job sends
+    // `mtprotoTraffics` (mtg-sidecar inbounds, 10s — the mtg counters are
+    // invisible to the Xray stats). Each replaces speed only within its own
+    // scope so the three don't clobber each other; an idle in-scope inbound —
+    // absent from its payload — clears instead of showing a stale value. The
+    // mtproto window is 10s, so its deltas divide by that, not 5.
     const applyTraffics = (
       traffics: TrafficDelta[],
       inScope: (ib: DBInboundInstance) => boolean,
+      windowSeconds: number = TRAFFIC_POLL_INTERVAL_S,
     ) => {
       const byTag = new Map<string, TrafficDelta>();
       for (const tr of traffics) {
@@ -482,8 +491,8 @@ export function useInbounds() {
           const delta = byTag.get(ib.tag);
           if (delta) {
             next[ib.id] = {
-              up: (delta.Up || 0) / TRAFFIC_POLL_INTERVAL_S,
-              down: (delta.Down || 0) / TRAFFIC_POLL_INTERVAL_S,
+              up: (delta.Up || 0) / windowSeconds,
+              down: (delta.Down || 0) / windowSeconds,
             };
           } else {
             delete next[ib.id];
@@ -492,7 +501,12 @@ export function useInbounds() {
         return next;
       });
     };
+    const isMtprotoSpeedScope = (ib: DBInboundInstance) =>
+      ib.nodeId == null && ib.protocol === Protocols.MTPROTO;
     if (Array.isArray(p.traffics)) applyTraffics(p.traffics, (ib) => ib.nodeId == null);
+    if (Array.isArray(p.mtprotoTraffics)) {
+      applyTraffics(p.mtprotoTraffics, isMtprotoSpeedScope, MTPROTO_TRAFFIC_INTERVAL_S);
+    }
     if (Array.isArray(p.nodeTraffics)) applyTraffics(p.nodeTraffics, (ib) => ib.nodeId != null);
   }, []);
 

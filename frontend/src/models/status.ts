@@ -47,6 +47,9 @@ export interface NetTraffic {
 export interface PublicIP {
   ipv4: string | number;
   ipv6: string | number;
+  // Every IPv4 address assigned to the host's own interfaces (loopback
+  // excluded, sorted) — a host can carry several, and operators reference each.
+  localIPv4s?: string[];
 }
 
 export interface AppStats {

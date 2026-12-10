@@ -2816,7 +2816,7 @@
         "bannerEnable": "Banner trước xác thực",
         "bannerEnableHint": "Gửi thông điệp banner tới client trước khi xác thực. Bật và điền văn bản bên dưới; giữ dưới 20 dòng.",
         "banner": "Nội dung banner",
-        "bannerHint": "Văn bản hiển thị cho client trước khi đăng nhập, vd. thông báo bảo trì. Ví dụ: “Chỉ dành cho truy cập được phép. Hoạt động được ghi lại.”",
+        "bannerHint": "Văn bản hiển thị cho client trước khi đăng nhập, vd. thông báo bảo trì. Ví dụ: “Chỉ dành cho truy cập được phép. Hoạt động được ghi lại.” Các biến được dữ liệu client đang kết nối điền: {email}, {used}, {total}, {remaining}, {expiryDate}, {expiryIn}, {now}. Chuỗi ANSI được giữ nguyên; client hỗ trợ màu sẽ hiển thị màu.",
         "port": "Cổng proxy web",
         "portHint": "Cổng mà relay proxy web phục vụ và đường dẫn chia sẻ công bố. 0 = theo cổng listen của inbound; nếu link thiếu cổng, Telegram hiểu là 443.",
         "host": "Máy chủ",

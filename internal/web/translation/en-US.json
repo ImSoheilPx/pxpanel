@@ -277,7 +277,7 @@
         "bannerEnable": "Pre-login banner",
         "bannerEnableHint": "Show a text banner before authentication (legal notices, maintenance windows). Turn on, then fill the text below; keep it under 20 lines — some clients truncate longer banners.",
         "banner": "Banner text",
-        "bannerHint": "Banner text shown pre-login when the switch above is on, e.g. “Authorized access only. Activity is logged.” Plain text; line breaks are kept.",
+        "bannerHint": "Banner text shown pre-login when the switch above is on, e.g. “Authorized access only. Activity is logged.” Plain text; line breaks are kept. Variables the connecting client's data fills: {email}, {used}, {total}, {remaining}, {expiryDate}, {expiryIn}, {now}. ANSI escape sequences pass through, so color-capable clients render colors.",
         "port": "Web proxy port",
         "portHint": "Public port users put in the proxy link. Leave 0 to mirror this inbound’s listen port — Telegram assumes 443 when the link omits the port, so 443 behind a NAT/port-forward is the common setup.",
         "host": "Web proxy host",

@@ -21,6 +21,13 @@ interface SystemStripProps {
 export default function SystemStrip({ status, showIp, onToggleIp }: SystemStripProps) {
   const { t } = useTranslation();
 
+  // The detected public (egress) address plus every IPv4 the host's own
+  // interfaces carry — a host with several secondaries needs them all listed,
+  // not just the primary. The echo-lookup value is skipped when it is already
+  // one of the interface addresses.
+  const localIPv4s = status.publicIP.localIPv4s ?? [];
+  const extraIPv4s = localIPv4s.filter((ip) => ip !== String(status.publicIP.ipv4));
+
   return (
     <Card hoverable styles={{ body: { padding: 0 } }}>
       <div className="ov-strip-grid">
@@ -93,7 +100,14 @@ export default function SystemStrip({ status, showIp, onToggleIp }: SystemStripP
             </Tooltip>
           </div>
           <div className={`ov-ip${showIp ? '' : ' ip-hidden'}`}>
-            <div className="ov-mono">{status.publicIP.ipv4}</div>
+            <div className="ov-mono" title={t('pages.index.ipAddresses')}>
+              {status.publicIP.ipv4}
+            </div>
+            {extraIPv4s.map((ip) => (
+              <div key={ip} className="ov-mono">
+                {ip}
+              </div>
+            ))}
             <div className="ov-mono ov-ip-v6">{status.publicIP.ipv6}</div>
           </div>
         </div>

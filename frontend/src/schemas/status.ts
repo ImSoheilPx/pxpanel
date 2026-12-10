@@ -19,6 +19,7 @@ export const NetTrafficSchema = z.object({
 export const PublicIPSchema = z.object({
   ipv4: z.union([z.string(), z.number()]),
   ipv6: z.union([z.string(), z.number()]),
+  localIPv4s: z.array(z.string()).optional(),
 });
 
 export const AppStatsSchema = z.object({
