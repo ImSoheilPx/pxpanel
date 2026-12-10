@@ -3069,7 +3069,10 @@
       "bulkFailed": "以下核心操作失败：{cores}",
       "bulkNothingInstallable": "所选核心均无法在此安装。",
       "bulkNothingRunning": "没有正在运行的所选核心。",
-      "bulkNothingUninstallable": "所选核心均无法卸载。"
+      "bulkNothingUninstallable": "所选核心均无法卸载。",
+      "configReverted": "核心无法使用新配置启动 —— 已恢复使用之前的配置",
+      "unsavedTitle": "放弃未保存的修改？",
+      "unsavedHint": "对该配置文件的修改尚未保存。放弃将关闭编辑器且不应用修改。"
     }
   },
   "tgbot": {
@@ -3451,5 +3454,6 @@
       "trafficRemaining": "PxPanel 剩余流量",
       "trafficQuotaUnset": "未配置额度"
     }
-  }
+  },
+  "discard": "放弃"
 }

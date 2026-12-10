@@ -3069,7 +3069,10 @@
       "bulkFailed": "فشلت العملية لـ: {cores}",
       "bulkNothingInstallable": "لا يمكن تثبيت أي من النوى المحددة هنا.",
       "bulkNothingRunning": "لا توجد نواة محددة قيد التشغيل.",
-      "bulkNothingUninstallable": "لا يمكن إزالة أي من النوى المحددة."
+      "bulkNothingUninstallable": "لا يمكن إزالة أي من النوى المحددة.",
+      "configReverted": "لم يعمل النواة مع الإعداد الجديد — تمت إعادة الإعداد السابق",
+      "unsavedTitle": "تجاهل التعديلات غير المحفوظة؟",
+      "unsavedHint": "لم يتم حفظ تعديلاتك على ملف الإعداد هذا. يؤدي التجاهل إلى إغلاق المحرر دون تطبيقها."
     }
   },
   "tgbot": {
@@ -3451,5 +3454,6 @@
       "trafficRemaining": "حركة البيانات المتبقية في PxPanel",
       "trafficQuotaUnset": "لم يتم إعداد الحصة"
     }
-  }
+  },
+  "discard": "تجاهل"
 }

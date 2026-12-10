@@ -3069,7 +3069,10 @@
       "bulkFailed": "A operação falhou para: {cores}",
       "bulkNothingInstallable": "Nenhum dos núcleos selecionados pode ser instalado aqui.",
       "bulkNothingRunning": "Nenhum dos núcleos selecionados está em execução.",
-      "bulkNothingUninstallable": "Nenhum dos núcleos selecionados pode ser desinstalado."
+      "bulkNothingUninstallable": "Nenhum dos núcleos selecionados pode ser desinstalado.",
+      "configReverted": "O core não subiu com a nova configuração — a configuração anterior está ativa novamente",
+      "unsavedTitle": "Descartar as edições não salvas?",
+      "unsavedHint": "Suas edições neste arquivo de configuração não foram salvas. Descartar fecha o editor sem aplicá-las."
     }
   },
   "tgbot": {
@@ -3451,5 +3454,6 @@
       "trafficRemaining": "Tráfego restante do PxPanel",
       "trafficQuotaUnset": "Cota não configurada"
     }
-  }
+  },
+  "discard": "Descartar"
 }

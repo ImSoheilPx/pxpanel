@@ -227,8 +227,62 @@ type coreConfigForm struct {
 	Text      string `form:"text"`
 }
 
-// saveCoreConfig stores an override for one of a core's config files, restarts the
-// core so it lands on disk, and reports the outcome.
+// applyAndWatch closes the "a config the core cannot bind never replaces a
+// working one" contract for the daemon config editor: the edit is stored, the
+// core restarted, and the core is then watched for the config window. A core
+// that reports running keeps the edit; one that never comes up (or whose
+// restart failed outright) gets the override rolled back and restarted once
+// more, restoring the last-known-good file. The response says which happened,
+// so the UI never tells the operator their text was kept when it was reverted.
+func (a *VpnCoreController) applyAndWatch(core string, inboundId int, file string, restartErr error) coreconfig.CoreConfigHealth {
+	health := coreconfig.CoreConfigHealth{Logs: a.coreService.CoreLogs(core)}
+
+	healthy := func() bool {
+		for _, cs := range a.coreService.GetCoresStatus() {
+			if cs.Name == core {
+				return cs.State == coresettings.CoreRunning
+			}
+		}
+		return false
+	}
+
+	if restartErr == nil {
+		health.OK = coreconfig.WatchApply(
+			healthy,
+			coreconfig.CoreConfigWatchWindow,
+			coreconfig.CoreConfigWatchSettle,
+			coreconfig.CoreConfigWatchTick,
+		)
+	}
+	if health.OK {
+		return health
+	}
+
+	// The core did not come up with the new file: roll the override back and
+	// restart once more. A successful rollback restores the last-known-good
+	// file, so the daemon is healthy again — OK reflects that (the FE keys its
+	// message off Reverted, not OK), while a failed rollback restart leaves the
+	// daemon down and reports not-ok with both attempts in the logs.
+	if err := coreconfig.RemoveOverride(core, inboundId, file); err != nil {
+		health.Logs += "\n" + "rollback failed: " + err.Error()
+		health.Reverted = false
+		health.OK = false
+		return health
+	}
+	if err := a.coreService.RestartCore(core); err != nil {
+		health.Logs += "\n" + "rollback restart failed: " + err.Error()
+		health.Reverted = false
+		health.OK = false
+		return health
+	}
+	health.Reverted = true
+	health.OK = true
+	health.Logs = a.coreService.CoreLogs(core)
+	return health
+}
+
+// saveCoreConfig stores an override for one of a core's config files, restarts
+// the core so it lands on disk, and reports the outcome.
 //
 // PORT NOTE: vpn-ui's SaveCoreConfigOverride also watched the core's processes for
 // CoreConfigWatchWindow and auto-reverted the override when it would not come back.
@@ -257,18 +311,11 @@ func (a *VpnCoreController) saveCoreConfig(c *gin.Context) {
 	}
 	_ = coreconfig.CoreConfigWatchWindow
 	restartErr := a.coreService.RestartCore(core)
-	status := coresettings.ProvisionState()
-	_ = status
-	logs := a.coreService.CoreLogs(core)
-	health := gin.H{
-		"ok":       restartErr == nil,
-		"reverted": false,
-		"logs":     logs,
-	}
+	health := a.applyAndWatch(core, form.InboundId, form.File, restartErr)
 	jsonMsgObj(c, I18nWeb(c, "pages.core.toasts.configSaved"), gin.H{
 		"health": health,
 		// The refreshed list, so the editor re-renders against what the generator
 		// actually produced rather than against what it had before the save.
 		"targets": coreconfig.TargetsFor(core),
-	}, restartErr)
+	}, nil)
 }

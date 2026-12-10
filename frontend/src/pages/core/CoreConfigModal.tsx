@@ -18,7 +18,10 @@ interface Props {
 export default function CoreConfigModal({ core, onClose }: Props) {
   const { t } = useTranslation();
   const { isMobile } = useMediaQuery();
-  const [messageApi] = message.useMessage();
+  const [modal, modalContextHolder] = Modal.useModal();
+  // The second slot is the holder: without rendering it the toasts and the
+  // confirm dialogs are silently dropped (a useMessage/useModal contract).
+  const [messageApi, messageContextHolder] = message.useMessage();
   const query = useVpnCoreConfig(core);
   const { saveConfig } = useVpnCoreMutations();
 
@@ -47,13 +50,20 @@ export default function CoreConfigModal({ core, onClose }: Props) {
     try {
       const result = await saveConfig(core, current.InboundId ?? 0, current.File ?? '', text);
       if (result) {
-        const ok = result.health?.ok ?? false;
-        if (ok) {
+        const health = result.health;
+        // Reverted outranks ok: a rollback restarts the core back to the
+        // last-known-good file, so the daemon runs but the edit did not land.
+        if (health?.reverted) {
+          messageApi.warning(t('pages.core.configReverted'));
+        } else if ((health?.ok ?? false) && health?.logs) {
+          messageApi.success(t('pages.core.toasts.configSaved'));
+        } else if (health?.ok ?? false) {
           messageApi.success(t('pages.core.toasts.configSaved'));
         } else {
           messageApi.warning(t('pages.core.configRestartFailed'));
         }
-        setHealth(result.health?.logs ?? '');
+        setHealth(health?.logs ?? '');
+        setEdit(null); // the stored state is what the editor now shows
       } else {
         messageApi.error(t('somethingWentWrong'));
       }
@@ -62,71 +72,102 @@ export default function CoreConfigModal({ core, onClose }: Props) {
     }
   }, [core, current, text, saveConfig, messageApi, t]);
 
+  // The stored file's current text: what "clean" means for this target.
+  const isDirty = edit != null && current != null && edit.text !== (current.Text ?? '');
+
+  const onCloseEditor = useCallback(() => {
+    if (isDirty) {
+      modal.confirm({
+        title: t('pages.core.unsavedTitle'),
+        content: t('pages.core.unsavedHint'),
+        okText: t('discard'),
+        okType: 'danger',
+        cancelText: t('cancel'),
+        onOk: () => {
+          setEdit(null);
+          onClose();
+        },
+      });
+      return;
+    }
+    onClose();
+  }, [isDirty, modal, t, onClose]);
+
   return (
-    <Modal
-      open={core !== null}
-      onCancel={onClose}
-      footer={[
-        <Button key="reload" onClick={() => void query.refetch()}>
-          {t('refresh')}
-        </Button>,
-        <Button key="save" type="primary" loading={saving} disabled={!current} onClick={onSave}>
-          {t('save')}
-        </Button>,
-      ]}
-      title={t('pages.core.configTitle', { core: core || '' })}
-      width={isMobile ? '100vw' : 960}
-      style={isMobile ? { top: 0, paddingBottom: 0, maxWidth: '100vw' } : undefined}
-    >
-      <Spin spinning={query.isFetching} aria-live="off">
-        {targets.length === 0 && !query.isFetching ? (
-          <Alert type="info" showIcon message={t('pages.core.noConfigTargets')} />
-        ) : (
-          <>
-            <Space direction="vertical" style={{ width: '100%' }} size="middle">
-              <Tooltip title={t('pages.core.configTargetHint')}>
-                <Select
-                  style={{ width: '100%' }}
-                  value={selectedLabel || undefined}
-                  onChange={setSelected}
-                  aria-label={t('pages.core.config')}
-                  options={targets.map((target) => ({
-                    value: targetLabel(target),
-                    label: targetDisplay(target),
-                  }))}
+    <>
+      {modalContextHolder}
+      {messageContextHolder}
+      <Modal
+        open={core !== null}
+        onCancel={onCloseEditor}
+        footer={[
+          <Button key="reload" onClick={() => void query.refetch()}>
+            {t('refresh')}
+          </Button>,
+          <Button
+            key="save"
+            type="primary"
+            loading={saving}
+            disabled={!current || !isDirty}
+            onClick={onSave}
+          >
+            {t('save')}
+          </Button>,
+        ]}
+        title={t('pages.core.configTitle', { core: core || '' })}
+        width={isMobile ? '100vw' : 960}
+        style={isMobile ? { top: 0, paddingBottom: 0, maxWidth: '100vw' } : undefined}
+      >
+        <Spin spinning={query.isFetching} aria-live="off">
+          {targets.length === 0 && !query.isFetching ? (
+            <Alert type="info" showIcon message={t('pages.core.noConfigTargets')} />
+          ) : (
+            <>
+              <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                <Tooltip title={t('pages.core.configTargetHint')}>
+                  <Select
+                    style={{ width: '100%' }}
+                    value={selectedLabel || undefined}
+                    onChange={setSelected}
+                    aria-label={t('pages.core.config')}
+                    options={targets.map((target) => ({
+                      value: targetLabel(target),
+                      label: targetDisplay(target),
+                    }))}
+                  />
+                </Tooltip>
+                <textarea
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  spellCheck={false}
+                  style={{
+                    width: '100%',
+                    minHeight: isMobile ? 240 : 360,
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                    whiteSpace: 'pre',
+                    tabSize: 4,
+                  }}
                 />
-              </Tooltip>
-              <textarea
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                spellCheck={false}
-                style={{
-                  width: '100%',
-                  minHeight: isMobile ? 240 : 360,
-                  fontFamily: 'monospace',
-                  fontSize: 12,
-                  whiteSpace: 'pre',
-                  tabSize: 4,
-                }}
-              />
-              {current && (
-                <Alert
-                  type="info"
-                  showIcon
-                  message={`${t('pages.core.configMode')}: replace`}
-                  description={t('pages.core.configModeHint')}
-                />
-              )}
-              {health && (
-                <pre style={{ maxHeight: 160, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
-                  {health}
-                </pre>
-              )}
-            </Space>
-          </>
-        )}
-      </Spin>
-    </Modal>
+                {current && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message={`${t('pages.core.configMode')}: replace`}
+                    description={t('pages.core.configModeHint')}
+                  />
+                )}
+                {health && (
+                  <pre style={{ maxHeight: 160, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
+                    {health}
+                  </pre>
+                )}
+              </Space>
+            </>
+          )}
+        </Spin>
+      </Modal>
+    </>
   );
 }
 

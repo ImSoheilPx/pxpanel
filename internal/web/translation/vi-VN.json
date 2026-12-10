@@ -3069,7 +3069,10 @@
       "bulkFailed": "Thao tác thất bại cho: {cores}",
       "bulkNothingInstallable": "Không có lõi nào đã chọn có thể cài đặt ở đây.",
       "bulkNothingRunning": "Không có lõi nào đã chọn đang chạy.",
-      "bulkNothingUninstallable": "Không có lõi nào đã chọn có thể gỡ."
+      "bulkNothingUninstallable": "Không có lõi nào đã chọn có thể gỡ.",
+      "configReverted": "Core không khởi động được với cấu hình mới — cấu hình trước đó đã được kích hoạt lại",
+      "unsavedTitle": "Bỏ các chỉnh sửa chưa lưu?",
+      "unsavedHint": "Các chỉnh sửa của bạn cho tệp cấu hình này chưa được lưu. Bỏ sẽ đóng trình chỉnh sửa mà không áp dụng chúng."
     }
   },
   "tgbot": {
@@ -3451,5 +3454,6 @@
       "trafficRemaining": "Lưu lượng PxPanel còn lại",
       "trafficQuotaUnset": "Chưa đặt hạn mức"
     }
-  }
+  },
+  "discard": "Bỏ"
 }

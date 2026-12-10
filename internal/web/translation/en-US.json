@@ -530,7 +530,10 @@
       "bulkFailed": "Operation failed for: {cores}",
       "bulkNothingInstallable": "None of the selected cores can be installed here.",
       "bulkNothingRunning": "None of the selected cores is running.",
-      "bulkNothingUninstallable": "None of the selected cores can be uninstalled."
+      "bulkNothingUninstallable": "None of the selected cores can be uninstalled.",
+      "configReverted": "The core would not come up with the new config — the previous config is live again",
+      "unsavedTitle": "Discard unsaved edits?",
+      "unsavedHint": "Your edits to this config file have not been saved. Discarding closes the editor without applying them."
     },
     "login": {
       "hello": "Hello",
@@ -3451,5 +3454,6 @@
       "trafficRemaining": "PxPanel remaining traffic",
       "trafficQuotaUnset": "Quota not configured"
     }
-  }
+  },
+  "discard": "Discard"
 }

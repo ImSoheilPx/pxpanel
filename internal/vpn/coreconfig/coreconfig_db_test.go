@@ -88,3 +88,38 @@ func TestApplyCoreConfigOverrideRoundTrip(t *testing.T) {
 		t.Fatal("clearing one core's overrides took another core's with it")
 	}
 }
+
+// TestRemoveOverrideRollsBackOneFile drives the apply-and-watch rollback path
+// end to end through storage: an override that came back out of the settings
+// row is gone after RemoveOverride, its siblings survive, and removing an
+// absent key is a no-op. This is the write half of "a config the core cannot
+// bind never replaces a working one" — the controller calls RemoveOverride and
+// restarts to restore the generated file.
+func TestRemoveOverrideRollsBackOneFile(t *testing.T) {
+	newCoreConfigDB(t)
+	t.Cleanup(resetCoreConfigCacheForTest)
+
+	if err := StoreOverride("openvpn", 7, "server-udp.conf", "replace", "port 1194\n"); err != nil {
+		t.Fatalf("store: %v", err)
+	}
+	if err := StoreOverride("openvpn", 7, "server-tcp.conf", "replace", "port 1195\n"); err != nil {
+		t.Fatalf("store sibling: %v", err)
+	}
+
+	if err := RemoveOverride("openvpn", 7, "server-udp.conf"); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	resetCoreConfigCacheForTest()
+	if got := ApplyCoreConfigOverride("openvpn", 7, "server-udp.conf", "port 1194\n"); got != "port 1194\n" {
+		t.Fatalf("rollback did not drop the override: %q", got)
+	}
+	// The sibling file's override must survive the rollback of the first one.
+	if got := ApplyCoreConfigOverride("openvpn", 7, "server-tcp.conf", "port 1195\n"); got != "port 1195\n" {
+		t.Fatalf("sibling override must survive: %q", got)
+	}
+
+	// Removing an absent key stays a no-op (idempotent rollback).
+	if err := RemoveOverride("openvpn", 7, "server-udp.conf"); err != nil {
+		t.Fatalf("second remove must be a no-op: %v", err)
+	}
+}

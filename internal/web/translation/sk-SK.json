@@ -3069,7 +3069,10 @@
       "bulkFailed": "Operácia zlyhala pre: {cores}",
       "bulkNothingInstallable": "Žiadne z vybraných jadier sa tu nedá nainštalovať.",
       "bulkNothingRunning": "Žiadne z vybraných jadier nie je spustené.",
-      "bulkNothingUninstallable": "Žiadne z vybraných jadier sa nedá odinštalovať."
+      "bulkNothingUninstallable": "Žiadne z vybraných jadier sa nedá odinštalovať.",
+      "configReverted": "Jadro sa s novou konfiguráciou nespustilo — predchádzajúca konfigurácia je opäť aktívna",
+      "unsavedTitle": "Zahodiť neuložené zmeny?",
+      "unsavedHint": "Vaše úpravy tohto konfiguračného súboru neboli uložené. Zahodenie zatvorí editor bez ich uloženia."
     }
   },
   "tgbot": {
@@ -3451,5 +3454,6 @@
       "trafficRemaining": "Zostávajúci prenos PxPanel",
       "trafficQuotaUnset": "Limit nie je nastavený"
     }
-  }
+  },
+  "discard": "Zahodiť"
 }

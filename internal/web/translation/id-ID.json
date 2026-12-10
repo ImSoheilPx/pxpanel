@@ -3069,7 +3069,10 @@
       "bulkFailed": "Operasi gagal untuk: {cores}",
       "bulkNothingInstallable": "Tidak ada inti terpilih yang dapat diinstal di sini.",
       "bulkNothingRunning": "Tidak ada inti terpilih yang sedang berjalan.",
-      "bulkNothingUninstallable": "Tidak ada inti terpilih yang dapat dihapus."
+      "bulkNothingUninstallable": "Tidak ada inti terpilih yang dapat dihapus.",
+      "configReverted": "Core gagal berjalan dengan konfigurasi baru — konfigurasi sebelumnya aktif kembali",
+      "unsavedTitle": "Buang perubahan yang belum disimpan?",
+      "unsavedHint": "Perubahan Anda pada file konfigurasi ini belum disimpan. Membuang akan menutup editor tanpa menerapkannya."
     }
   },
   "tgbot": {
@@ -3451,5 +3454,6 @@
       "trafficRemaining": "Sisa trafik PxPanel",
       "trafficQuotaUnset": "Kuota belum dikonfigurasi"
     }
-  }
+  },
+  "discard": "Buang"
 }

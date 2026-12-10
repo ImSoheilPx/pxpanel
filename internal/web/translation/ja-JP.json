@@ -3069,7 +3069,10 @@
       "bulkFailed": "次のコアで操作が失敗しました: {cores}",
       "bulkNothingInstallable": "選択したコアのうち、ここでインストールできるものはありません。",
       "bulkNothingRunning": "実行中の選択コアはありません。",
-      "bulkNothingUninstallable": "選択したコアのうち、アンインストールできるものはありません。"
+      "bulkNothingUninstallable": "選択したコアのうち、アンインストールできるものはありません。",
+      "configReverted": "新しい設定ではコアが起動しませんでした — 以前の設定が再度有効になっています",
+      "unsavedTitle": "未保存の編集を破棄しますか？",
+      "unsavedHint": "この設定ファイルへの編集は保存されていません。破棄すると変更を適用せずにエディターを閉じます。"
     }
   },
   "tgbot": {
@@ -3451,5 +3454,6 @@
       "trafficRemaining": "PxPanel 残りの通信量",
       "trafficQuotaUnset": "上限未設定"
     }
-  }
+  },
+  "discard": "破棄"
 }

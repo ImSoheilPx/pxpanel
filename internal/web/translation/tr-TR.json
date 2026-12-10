@@ -3069,7 +3069,10 @@
       "bulkFailed": "İşlem başarısız oldu: {cores}",
       "bulkNothingInstallable": "Seçilen çekirdeklerin hiçbiri burada yüklenemiyor.",
       "bulkNothingRunning": "Çalışan seçili çekirdek yok.",
-      "bulkNothingUninstallable": "Seçilen çekirdeklerin hiçbiri kaldırılamıyor."
+      "bulkNothingUninstallable": "Seçilen çekirdeklerin hiçbiri kaldırılamıyor.",
+      "configReverted": "Çekirdek yeni yapılandırmayla başlamadı — önceki yapılandırma yeniden etkin",
+      "unsavedTitle": "Kaydedilmemiş değişiklikler atılsın mı?",
+      "unsavedHint": "Bu yapılandırma dosyasındaki değişiklikler kaydedilmedi. Atmak, bunları uygulamadan düzenleyiciyi kapatır."
     }
   },
   "tgbot": {
@@ -3451,5 +3454,6 @@
       "trafficRemaining": "PxPanel kalan trafik",
       "trafficQuotaUnset": "Kota yapılandırılmamış"
     }
-  }
+  },
+  "discard": "At"
 }

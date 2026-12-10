@@ -219,6 +219,55 @@ func StoreOverride(core string, inboundId int, file, mode, text string) error {
 	return SetOverrides(overrides)
 }
 
+// RemoveOverride drops ONE override by identity and persists the map. The
+// apply-and-watch flow uses it to roll a rejected edit back: removing the
+// override and restarting re-renders the file without the operator's text,
+// which is exactly the pre-edit state. Removing an absent override is a no-op.
+func RemoveOverride(core string, inboundId int, file string) error {
+	key := Key(core, inboundId, file)
+	overrides := CopyOverrides()
+	if _, ok := overrides[key]; !ok {
+		return nil
+	}
+	delete(overrides, key)
+	return SetOverrides(overrides)
+}
+
+// WatchApply polls a just-restarted core until its health probe reports up or
+// the window expires, giving the daemon a settle grace before the first probe
+// (vpn-ui's apply+watch flow). It is the decision half of "a config the core
+// cannot bind never replaces a working one": the caller rolls the override
+// back on false.
+//
+// check is the caller's health probe. The window and tick are parameterised so
+// tests run in milliseconds; the controller passes the CoreConfigWatch*
+// constants.
+func WatchApply(check func() bool, window, settle, tick time.Duration) bool {
+	if window <= 0 {
+		return check()
+	}
+	deadline := time.Now().Add(window)
+	if settle > 0 {
+		time.Sleep(minDuration(settle, window))
+	}
+	for {
+		if check() {
+			return true
+		}
+		if !time.Now().Add(tick).Before(deadline) {
+			return false
+		}
+		time.Sleep(tick)
+	}
+}
+
+func minDuration(a, b time.Duration) time.Duration {
+	if a < b {
+		return a
+	}
+	return b
+}
+
 // ClearCoreConfigOverrides drops every override belonging to one core
 // (vpn-ui coreconfig.go:875). Uninstalling a core has to call this: keeping
 // the overrides would silently re-apply an edit written against this install's
