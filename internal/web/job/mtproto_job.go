@@ -85,8 +85,46 @@ func (j *MtprotoJob) Run() {
 	// scope so neither source clobbers the other. Every tick broadcasts (an
 	// empty array clears idle inbounds) so no stale rate outlives the traffic.
 	if websocket.HasClients() {
-		websocket.BroadcastTraffic(map[string]any{"mtprotoTraffics": traffics})
+		websocket.BroadcastTraffic(map[string]any{"mtprotoTraffics": mtprotoSpeedTraffics(desired, routedTags, inboundUp, inboundDown)})
 	}
 
 	j.inboundService.RefreshLocalOnlineClients(onlineEmails, activeTags)
+}
+
+// mtprotoSpeedTraffics builds the WS speed payload for the inbounds list. Every
+// non-routed desired inbound gets a row, zero-delta windows included: omitting
+// the tags that moved no bytes in this window made the UI's speed flicker
+// between a value and "—" on bursty traffic (a chat-heavy client produces
+// alternating zero/non-zero 10s deltas). An idle window is an honest 0.0 B/s,
+// not an absent row. Routed inbounds stay out — their speed is the Xray
+// bridge's own metering, delivered by the xray traffic poll.
+func mtprotoSpeedTraffics(
+	desired []mtproto.Instance,
+	routedTags map[string]bool,
+	inboundUp map[string]int64,
+	inboundDown map[string]int64,
+) []*xray.Traffic {
+	traffics := make([]*xray.Traffic, 0, len(desired))
+	seen := make(map[string]bool, len(inboundUp))
+	for tag, up := range inboundUp {
+		traffics = append(traffics, &xray.Traffic{
+			IsInbound: true,
+			Tag:       tag,
+			Up:        up,
+			Down:      inboundDown[tag],
+		})
+		seen[tag] = true
+	}
+	for _, inst := range desired {
+		if routedTags[inst.Tag] || seen[inst.Tag] {
+			continue
+		}
+		traffics = append(traffics, &xray.Traffic{
+			IsInbound: true,
+			Tag:       inst.Tag,
+			Up:        0,
+			Down:      0,
+		})
+	}
+	return traffics
 }

@@ -14,6 +14,7 @@ import { DefaultsPayloadSchema, type DefaultsPayload } from '@/schemas/defaults'
 
 import type { InboundSpeedEntry } from './list/types';
 import { TRAFFIC_POLL_INTERVAL_S } from '@/lib/traffic/poll-interval';
+import { mergeInboundSpeed } from '@/lib/traffic/speed-merge';
 
 // The mtproto job polls its mtg sidecars on a 10s cadence (web.go cadenceMtproto),
 // twice the Xray traffic window — its deltas divide by 10, not 5.
@@ -39,6 +40,11 @@ type DBInboundInstance = InstanceType<typeof DBInbound>;
 // while recent, so returning to the page shows the last throughput immediately
 // and the next poll refreshes it.
 const SPEED_CACHE_TTL_MS = 15000;
+
+// Per-id timestamp of the last active (non-zero) speed window. Module-scoped
+// like inboundSpeedCache so the hold survives an unmount/remount inside the
+// cache TTL; mergeInboundSpeed reads and refreshes it.
+const speedHolds = new Map<number, number>();
 let inboundSpeedCache: { at: number; data: Record<number, InboundSpeedEntry> } = {
   at: 0,
   data: {},
@@ -484,22 +490,19 @@ export function useInbounds() {
         if (tr.IsInbound === false) continue;
         byTag.set(tr.Tag, tr);
       }
-      setInboundSpeed((prev) => {
-        const next = { ...prev };
-        for (const ib of dbInboundsRef.current) {
-          if (!inScope(ib)) continue;
-          const delta = byTag.get(ib.tag);
-          if (delta) {
-            next[ib.id] = {
-              up: (delta.Up || 0) / windowSeconds,
-              down: (delta.Down || 0) / windowSeconds,
-            };
-          } else {
-            delete next[ib.id];
-          }
-        }
-        return next;
-      });
+      // Scope → the ids whose rows this poll may touch. Zero/idle windows hold
+      // the last active speed for two windows (mergeInboundSpeed) instead of
+      // flashing "—" on bursty traffic.
+      const tagToIds = new Map<string, number[]>();
+      for (const ib of dbInboundsRef.current) {
+        if (!inScope(ib) || !ib.tag) continue;
+        const ids = tagToIds.get(ib.tag);
+        if (ids) ids.push(ib.id);
+        else tagToIds.set(ib.tag, [ib.id]);
+      }
+      setInboundSpeed((prev) =>
+        mergeInboundSpeed(prev, byTag, tagToIds, windowSeconds, Date.now(), speedHolds),
+      );
     };
     const isMtprotoSpeedScope = (ib: DBInboundInstance) =>
       ib.nodeId == null && ib.protocol === Protocols.MTPROTO;
