@@ -2956,7 +2956,24 @@
       "superAdminHint": "Grants full access to every inbound, setting and page — the permission list below is ignored.",
       "inboundAccessHint": "Restrict this admin to the selected inbounds. Empty means all inbounds.",
       "reassignFromHint": "Admin whose inbounds will be moved to another admin.",
-      "reassignToHint": "Admin that will own the source admin's inbounds after the move."
+      "reassignToHint": "Admin that will own the source admin's inbounds after the move.",
+      "perms": {
+        "accessInbounds": "查看入站",
+        "createInbound": "创建入站",
+        "editInbound": "编辑入站",
+        "deleteInbound": "删除入站",
+        "createClient": "创建客户端",
+        "editClient": "编辑客户端",
+        "deleteClient": "删除客户端",
+        "bulkOperation": "批量操作",
+        "accessCoreSettings": "核心设置",
+        "accessXraySettings": "Xray 设置",
+        "accessPanelSettings": "面板设置",
+        "manageResellers": "管理分销商",
+        "accessOverview": "查看总览",
+        "manageOverview": "操作总览"
+      },
+      "searchPlaceholder": "搜索用户名或昵称"
     },
     "core": {
       "core": "Core",

@@ -417,7 +417,24 @@
       "superAdminHint": "دسترسی کامل به همه اینباندها، تنظیمات و صفحه‌ها می‌دهد؛ فهرست دسترسی‌های زیر نادیده گرفته می‌شود.",
       "inboundAccessHint": "این مدیر را به اینباندهای انتخاب‌شده محدود می‌کند؛ خالی یعنی همه اینباندها.",
       "reassignFromHint": "مدیری که اینباندهایش به مدیر دیگری منتقل می‌شود.",
-      "reassignToHint": "مدیری که پس از انتقال، مالک اینباندهای مبدأ می‌شود."
+      "reassignToHint": "مدیری که پس از انتقال، مالک اینباندهای مبدأ می‌شود.",
+      "perms": {
+        "accessInbounds": "دیدن اینباندها",
+        "createInbound": "ساخت اینباند",
+        "editInbound": "ویرایش اینباند",
+        "deleteInbound": "حذف اینباند",
+        "createClient": "ساخت کلاینت",
+        "editClient": "ویرایش کلاینت",
+        "deleteClient": "حذف کلاینت",
+        "bulkOperation": "عملیات گروهی",
+        "accessCoreSettings": "تنظیمات هسته",
+        "accessXraySettings": "تنظیمات Xray",
+        "accessPanelSettings": "تنظیمات پنل",
+        "manageResellers": "مدیریت ریسِلرها",
+        "accessOverview": "دیدن نمای کلی",
+        "manageOverview": "عمل در نمای کلی"
+      },
+      "searchPlaceholder": "جستجوی نام کاربری یا لقب"
     },
     "core": {
       "core": "هسته",

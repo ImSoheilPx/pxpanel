@@ -2956,7 +2956,24 @@
       "superAdminHint": "Grants full access to every inbound, setting and page — the permission list below is ignored.",
       "inboundAccessHint": "Restrict this admin to the selected inbounds. Empty means all inbounds.",
       "reassignFromHint": "Admin whose inbounds will be moved to another admin.",
-      "reassignToHint": "Admin that will own the source admin's inbounds after the move."
+      "reassignToHint": "Admin that will own the source admin's inbounds after the move.",
+      "perms": {
+        "accessInbounds": "Lihat inbound",
+        "createInbound": "Buat inbound",
+        "editInbound": "Edit inbound",
+        "deleteInbound": "Hapus inbound",
+        "createClient": "Buat klien",
+        "editClient": "Edit klien",
+        "deleteClient": "Hapus klien",
+        "bulkOperation": "Operasi massal",
+        "accessCoreSettings": "Pengaturan core",
+        "accessXraySettings": "Pengaturan Xray",
+        "accessPanelSettings": "Pengaturan panel",
+        "manageResellers": "Kelola reseller",
+        "accessOverview": "Lihat ringkasan",
+        "manageOverview": "Bertindak di ringkasan"
+      },
+      "searchPlaceholder": "Cari nama pengguna atau nama panggilan"
     },
     "core": {
       "core": "Core",

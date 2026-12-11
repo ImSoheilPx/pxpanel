@@ -417,7 +417,24 @@
       "superAdminHint": "Grants full access to every inbound, setting and page — the permission list below is ignored.",
       "inboundAccessHint": "Restrict this admin to the selected inbounds. Empty means all inbounds.",
       "reassignFromHint": "Admin whose inbounds will be moved to another admin.",
-      "reassignToHint": "Admin that will own the source admin's inbounds after the move."
+      "reassignToHint": "Admin that will own the source admin's inbounds after the move.",
+      "perms": {
+        "accessInbounds": "View inbounds",
+        "createInbound": "Create inbounds",
+        "editInbound": "Edit inbounds",
+        "deleteInbound": "Delete inbounds",
+        "createClient": "Create clients",
+        "editClient": "Edit clients",
+        "deleteClient": "Delete clients",
+        "bulkOperation": "Bulk operations",
+        "accessCoreSettings": "Core settings",
+        "accessXraySettings": "Xray settings",
+        "accessPanelSettings": "Panel settings",
+        "manageResellers": "Manage resellers",
+        "accessOverview": "View overview",
+        "manageOverview": "Act on overview"
+      },
+      "searchPlaceholder": "Search username or nickname"
     },
     "core": {
       "core": "Core",

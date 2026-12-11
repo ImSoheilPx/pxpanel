@@ -350,15 +350,19 @@ func SuperAdminIds() (map[int]bool, error) {
 	return map[int]bool{superId: true}, nil
 }
 
-// SuperAdminId resolves THE super admin: the lowest-id user, or 0 when no user
-// exists yet. See the package comment for why this is a derivation here.
+// SuperAdminId resolves the super admin as the lowest-id flagged user, or 0
+// when none exists. The user-roles wave moved the flag onto the row
+// (users.is_super_admin, seeded by the migration from this same lowest-id
+// rule); the lowest-id tiebreak stays so the legacy "exactly one" callers keep
+// a single answer even after the operator promotes several.
 func SuperAdminId() (int, error) {
 	db := vpn.DB()
 	if db == nil {
 		return 0, nil
 	}
 	var lowestId int
-	if err := db.Model(&model.User{}).Select("COALESCE(MIN(id), 0)").Scan(&lowestId).Error; err != nil {
+	if err := db.Model(&model.User{}).Where("is_super_admin = ?", true).
+		Select("COALESCE(MIN(id), 0)").Scan(&lowestId).Error; err != nil {
 		return 0, err
 	}
 	return lowestId, nil

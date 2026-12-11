@@ -2956,7 +2956,24 @@
       "superAdminHint": "Grants full access to every inbound, setting and page — the permission list below is ignored.",
       "inboundAccessHint": "Restrict this admin to the selected inbounds. Empty means all inbounds.",
       "reassignFromHint": "Admin whose inbounds will be moved to another admin.",
-      "reassignToHint": "Admin that will own the source admin's inbounds after the move."
+      "reassignToHint": "Admin that will own the source admin's inbounds after the move.",
+      "perms": {
+        "accessInbounds": "インバウンド閲覧",
+        "createInbound": "インバウンド作成",
+        "editInbound": "インバウンド編集",
+        "deleteInbound": "インバウンド削除",
+        "createClient": "クライアント作成",
+        "editClient": "クライアント編集",
+        "deleteClient": "クライアント削除",
+        "bulkOperation": "一括操作",
+        "accessCoreSettings": "コア設定",
+        "accessXraySettings": "Xray設定",
+        "accessPanelSettings": "パネル設定",
+        "manageResellers": "リセラー管理",
+        "accessOverview": "概要閲覧",
+        "manageOverview": "概要での操作"
+      },
+      "searchPlaceholder": "ユーザー名またはニックネームを検索"
     },
     "core": {
       "core": "Core",

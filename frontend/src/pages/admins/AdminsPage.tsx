@@ -21,6 +21,7 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { SearchOutlined } from '@ant-design/icons';
 
 import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -39,6 +40,17 @@ import {
 function inboundOptionLabel(option: InboundBrief): string {
   const name = option.remark || `#${option.id}`;
   return `${name} (${option.protocol}:${option.port})`;
+}
+
+// The wire slug → the localized label. The i18n key mirrors the slug; a missing
+// key falls back to the slug itself (the honest name of a permission the UI has
+// not localized yet, better than an empty tag).
+function usePermLabel(): (slug: string) => string {
+  const { t } = useTranslation();
+  return useCallback(
+    (slug: string) => t(`pages.admins.perms.${slug}`, { defaultValue: slug }),
+    [t],
+  );
 }
 
 export default function AdminsPage() {
@@ -61,6 +73,47 @@ export default function AdminsPage() {
   const [reassignOpen, setReassignOpen] = useState(false);
   const [reassignFrom, setReassignFrom] = useState<number | null>(null);
   const [reassignTo, setReassignTo] = useState<number | null>(null);
+  // Case-insensitive username/nickname filter; client-side, the list is small.
+  const [search, setSearch] = useState('');
+  const [togglingId, setTogglingId] = useState<number | null>(null);
+  const permLabel = usePermLabel();
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return admins;
+    return admins.filter(
+      (row) =>
+        row.username.toLowerCase().includes(q) || (row.nickname || '').toLowerCase().includes(q),
+    );
+  }, [admins, search]);
+
+  // Quick enable/disable straight from the row: the update endpoint takes the
+  // full form shape, so the toggle posts the admin's current values with the
+  // enable bit flipped; the switch holds its busy state until the call lands.
+  const onToggleEnable = useCallback(
+    async (admin: AdminRow, enable: boolean) => {
+      setTogglingId(admin.id);
+      try {
+        const msg = await update(admin.id, {
+          username: admin.username,
+          password: '',
+          nickname: admin.nickname,
+          enable,
+          isSuperAdmin: admin.isSuperAdmin,
+          permissions: admin.permissions,
+          inboundIds: admin.inboundIds,
+        });
+        if (msg?.success) {
+          messageApi.success(t('pages.admins.toasts.updated'));
+        } else {
+          messageApi.error(msg?.msg || t('somethingWentWrong'));
+        }
+      } finally {
+        setTogglingId(null);
+      }
+    },
+    [update, messageApi, t],
+  );
 
   const onAdd = useCallback(() => {
     setEditing(null);
@@ -104,26 +157,49 @@ export default function AdminsPage() {
     {
       title: t('pages.admins.username'),
       dataIndex: 'username',
+      sorter: (a, b) => a.username.localeCompare(b.username),
       render: (_, row) => (
         <Space>
           <span>{row.username}</span>
           {row.isSuperAdmin && <Tag color="gold">{t('pages.admins.superAdmin')}</Tag>}
-          {!row.enable && <Tag>{t('disabled')}</Tag>}
           {row.twoFactorEnable && <Tag color="blue">2FA</Tag>}
         </Space>
       ),
     },
-    { title: t('pages.resellers.nickname'), dataIndex: 'nickname' },
+    {
+      title: t('pages.resellers.nickname'),
+      dataIndex: 'nickname',
+      responsive: ['md'],
+      ellipsis: true,
+    },
+    {
+      title: t('pages.resellers.enable'),
+      dataIndex: 'enable',
+      width: 90,
+      align: 'center',
+      render: (_, row) => (
+        <Tooltip title={t('pages.admins.enableHint')}>
+          <Switch
+            size="small"
+            checked={row.enable}
+            loading={togglingId === row.id}
+            onChange={(checked) => void onToggleEnable(row, checked)}
+            aria-label={`${t('pages.resellers.enable')} ${row.username}`}
+          />
+        </Tooltip>
+      ),
+    },
     {
       title: t('pages.admins.permissions'),
       dataIndex: 'permissions',
+      responsive: ['md'],
       render: (_, row) =>
         row.isSuperAdmin ? (
           '—'
         ) : (
           <Space wrap size={4}>
             {row.permissions.map((slug) => (
-              <Tag key={slug}>{slug}</Tag>
+              <Tag key={slug}>{permLabel(slug)}</Tag>
             ))}
             {row.permissions.length === 0 && '—'}
           </Space>
@@ -132,6 +208,8 @@ export default function AdminsPage() {
     {
       title: t('pages.admins.inboundCount'),
       dataIndex: 'inboundCount',
+      responsive: ['md'],
+      sorter: (a, b) => a.inboundCount - b.inboundCount,
       render: (count) => count || '—',
     },
     {
@@ -196,15 +274,35 @@ export default function AdminsPage() {
                         </Space>
                       }
                     >
-                      <Table<AdminRow>
-                        rowKey="id"
-                        size="small"
-                        loading={loading}
-                        columns={columns}
-                        dataSource={admins}
-                        pagination={false}
-                        locale={{ emptyText: t('noData') }}
-                      />
+                      <Space direction="vertical" style={{ width: '100%' }} size="small">
+                        <Input
+                          allowClear
+                          prefix={<SearchOutlined aria-hidden />}
+                          placeholder={t('pages.admins.searchPlaceholder')}
+                          aria-label={t('pages.admins.searchPlaceholder')}
+                          value={search}
+                          onChange={(event) => setSearch(event.target.value)}
+                          style={{ maxWidth: 280 }}
+                        />
+                        <Table<AdminRow>
+                          rowKey="id"
+                          size="small"
+                          loading={loading}
+                          columns={columns}
+                          dataSource={filtered}
+                          locale={{ emptyText: t('noData') }}
+                          pagination={
+                            filtered.length > 10
+                              ? {
+                                  pageSize: 10,
+                                  showSizeChanger: true,
+                                  pageSizeOptions: [10, 20, 50],
+                                  showTotal: (total) => `${total}`,
+                                }
+                              : false
+                          }
+                        />
+                      </Space>
                     </Card>
                   </Col>
                 </Row>
@@ -292,6 +390,7 @@ function AdminFormModal({
   const { t } = useTranslation();
   const [form] = Form.useForm<AdminFormValues>();
   const [saving, setSaving] = useState(false);
+  const permLabel = usePermLabel();
 
   useEffect(() => {
     if (!open) return;
@@ -395,7 +494,7 @@ function AdminFormModal({
                     tagRender={selectTagRender}
                     options={permissions.map((permission) => ({
                       value: permission.slug,
-                      label: permission.slug,
+                      label: permLabel(permission.slug),
                     }))}
                   />
                 </Form.Item>

@@ -2956,7 +2956,24 @@
       "superAdminHint": "Grants full access to every inbound, setting and page — the permission list below is ignored.",
       "inboundAccessHint": "Restrict this admin to the selected inbounds. Empty means all inbounds.",
       "reassignFromHint": "Admin whose inbounds will be moved to another admin.",
-      "reassignToHint": "Admin that will own the source admin's inbounds after the move."
+      "reassignToHint": "Admin that will own the source admin's inbounds after the move.",
+      "perms": {
+        "accessInbounds": "Xem inbound",
+        "createInbound": "Tạo inbound",
+        "editInbound": "Sửa inbound",
+        "deleteInbound": "Xóa inbound",
+        "createClient": "Tạo client",
+        "editClient": "Sửa client",
+        "deleteClient": "Xóa client",
+        "bulkOperation": "Thao tác hàng loạt",
+        "accessCoreSettings": "Cài đặt core",
+        "accessXraySettings": "Cài đặt Xray",
+        "accessPanelSettings": "Cài đặt bảng điều khiển",
+        "manageResellers": "Quản lý đại lý",
+        "accessOverview": "Xem tổng quan",
+        "manageOverview": "Hành động trong tổng quan"
+      },
+      "searchPlaceholder": "Tìm tên đăng nhập hoặc biệt danh"
     },
     "core": {
       "core": "Core",

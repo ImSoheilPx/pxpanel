@@ -13,8 +13,18 @@ import (
 	"github.com/ImSoheilPx/pxpanel/internal/util/crypto"
 	ldaputil "github.com/ImSoheilPx/pxpanel/internal/util/ldap"
 	"github.com/ImSoheilPx/pxpanel/internal/util/totp"
+	"github.com/ImSoheilPx/pxpanel/internal/vpn/adminaccess"
 	"github.com/ImSoheilPx/pxpanel/internal/web/service"
 )
+
+// The Admins page's 2FA column reads the panel-wide TOTP state through this
+// source. Wired here because the setting service lives in the web layer; the
+// vpn adminaccess package cannot import it.
+func init() {
+	adminaccess.PanelTwoFactorSource = func() (bool, error) {
+		return (&service.SettingService{}).GetTwoFactorEnable()
+	}
+}
 
 // UserService provides business logic for user management and authentication.
 // It handles user creation, login, password management, and 2FA operations.
@@ -97,6 +107,13 @@ func (s *UserService) CheckUser(username string, password string, twoFactorCode 
 		if err != nil || !ok {
 			return nil, errors.New("invalid credentials")
 		}
+	}
+
+	// A disabled admin cannot log in. The session's Can() already answers false
+	// for every permission while enable=false (AdminFlags.Can), so the session
+	// is dead weight; refusing here is the honest "this account is off".
+	if !user.Enable {
+		return nil, errors.New("invalid credentials")
 	}
 
 	twoFactorEnable, err := s.settingService.GetTwoFactorEnable()

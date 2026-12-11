@@ -19,19 +19,18 @@ var (
 	ErrAdminUsernameTaken = errors.New("that username is already taken")
 	ErrAdminNotFound      = errors.New("admin not found")
 	ErrLastSuperAdmin     = errors.New("this is the only super admin; promote another one first")
-	// Role writes pxpanel's User cannot store yet. Each is a refusal, not a
-	// silent drop: an "update" that reports success while leaving the account
-	// enabled / promoted / re-permissioned is worse than a 400.
-	ErrUnrepresentableRole = errors.New("pxpanel's user table has no role columns yet; this role change cannot be stored (lands with the user-roles wave)")
+	// ErrUnrepresentableRole is retired: the user-roles wave put the four role
+	// columns on model.User (nickname, enable, is_super_admin, permissions),
+	// so every role mutation the Admins page submits is now stored. The error
+	// name stays only in history.
 )
 
-// FlagsFor resolves a user's role snapshot (vpn-ui's IsSuperAdmin / IsReseller /
-// Enable / Permissions read off the row). Enable is always true — pxpanel has no
-// disable column — and a reseller clears the super-admin bit, matching the
-// never-both invariant vpn-ui's ResellerService enforced on the columns.
+// FlagsFor resolves a user's role snapshot by reading the role columns off the
+// row (the user-roles wave). A reseller overrides: their mask is DERIVED from
+// the role (model.resellerPerms) and the never-both invariant clears the
+// super-admin bit, matching vpn-ui's ResellerService.
 //
-// THE single read path for roles in the ported reseller/admin machinery; when
-// model.User grows the columns, this function is the one that changes.
+// THE single read path for roles in the ported reseller/admin machinery.
 func FlagsFor(userId int) (model.AdminFlags, error) {
 	db := vpn.DB()
 	flags := model.AdminFlags{Enable: true}
@@ -42,15 +41,24 @@ func FlagsFor(userId int) (model.AdminFlags, error) {
 	if err != nil {
 		return flags, err
 	}
-	if isReseller {
-		flags.IsReseller = true
-		return flags, nil
-	}
-	superId, err := SuperAdminId()
-	if err != nil {
+	var u model.User
+	if err := db.Select("enable", "is_super_admin", "permissions").
+		Where("id = ?", userId).First(&u).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return flags, nil // unknown user: an honest disabled nobody
+		}
 		return flags, err
 	}
-	flags.IsSuperAdmin = superId == userId
+	flags.Enable = u.Enable
+	if isReseller {
+		// The profile table is the reseller source of truth; the row's stored
+		// mask and super-admin flag are ignored for one, never both.
+		flags.IsReseller = true
+		flags.IsSuperAdmin = false
+		return flags, nil
+	}
+	flags.IsSuperAdmin = u.IsSuperAdmin
+	flags.Permissions = u.Permissions
 	return flags, nil
 }
 
@@ -117,16 +125,16 @@ func UsernameTaken(db *gorm.DB, username string, exceptId int) (bool, error) {
 	return n > 0, nil
 }
 
-// isLastSuperAdmin reports whether id is the only super admin. Under the derived
-// rule there is at most one, so the answer is "id IS the super admin". The
-// vpn-ui shape is kept (a count over others) so the columns wave swaps the body,
-// not the callers.
+// isLastSuperAdmin reports whether id is the only super admin — the delete
+// refusal for the last one. Explicit columns make this a plain count over the
+// other flagged rows: several super admins may coexist, exactly one may not be
+// deleted into zero.
 func isLastSuperAdmin(db *gorm.DB, id int) (bool, error) {
-	superId, err := SuperAdminId()
-	if err != nil {
+	var n int64
+	if err := db.Model(&model.User{}).Where("is_super_admin = ? AND id != ?", true, id).Count(&n).Error; err != nil {
 		return false, err
 	}
-	return superId == id, nil
+	return n == 0, nil
 }
 
 // --- Admins-page CRUD ------------------------------------------------------------
@@ -157,9 +165,8 @@ type AdminView struct {
 //
 // ADAPTATION: vpn-ui filtered `is_reseller = false` off the column; pxpanel
 // derives reseller-hood from the profile table, so the exclusion is a NOT IN over
-// reseller_profiles. Nickname/Enable/TwoFactor/Permissions have no columns: they
-// read back as "", true, false and an empty mask — the honest zero values of the
-// storage that exists.
+// reseller_profiles. The role fields read straight off the row now that
+// model.User carries them (the user-roles wave).
 func GetAdmins() ([]AdminView, error) {
 	db := vpn.DB()
 	var users []*model.User
@@ -190,11 +197,6 @@ func GetAdmins() ([]AdminView, error) {
 		return nil, err
 	}
 
-	superId, err := SuperAdminId()
-	if err != nil {
-		return nil, err
-	}
-
 	out := make([]AdminView, 0, len(users))
 	for _, u := range users {
 		ids := byUser[u.Id]
@@ -204,15 +206,32 @@ func GetAdmins() ([]AdminView, error) {
 		out = append(out, AdminView{
 			Id:              u.Id,
 			Username:        u.Username,
-			IsSuperAdmin:    u.Id == superId,
-			Enable:          true, // no disable column yet
-			TwoFactorEnable: false,
-			Permissions:     []string{},
+			Nickname:        u.Nickname,
+			IsSuperAdmin:    u.IsSuperAdmin,
+			Enable:          u.Enable,
+			TwoFactorEnable: twoFactorEnabled(),
+			Permissions:     u.Permissions.Slugs(),
 			InboundCount:    counts[u.Id],
 			InboundIds:      ids,
 		})
 	}
 	return out, nil
+}
+
+// twoFactorEnabled reads the panel-level 2FA state through the source the web
+// service wires in. The 2FA is a panel-wide TOTP (one shared secret in
+// settings), so every admin row reports the same state; the column stays on the
+// Admins page so the operator sees whether accounts are protected without
+// visiting the settings. Unwired (tests, early boot) = false, the honest answer
+// of storage that has not been set.
+var PanelTwoFactorSource = func() (bool, error) { return false, nil }
+
+func twoFactorEnabled() bool {
+	enabled, err := PanelTwoFactorSource()
+	if err != nil {
+		return false
+	}
+	return enabled
 }
 
 // AdminSpec is the mutable shape of an admin as the Admins UI submits it. A struct
@@ -235,11 +254,10 @@ type AdminSpec struct {
 // AddAdmin creates an admin. Password is required and always bcrypt-hashed here:
 // nothing downstream will retro-hash it.
 //
-// ADAPTATION: the role fields the spec carries but pxpanel cannot store are
-// REFUSED, loudly: a super-admin tick (vpn-ui also refused this at create), a
-// disable (would have to keep working to be a silent bug) and a non-zero
-// permission mask (the mask is what this whole feature is about) all fail with
-// ErrUnrepresentableRole until the user-roles wave lands the columns.
+// The role fields land on the row (the user-roles wave). A super-admin tick
+// stays refused at create — promotion is a deliberate act through UpdateAdmin,
+// so a misfiled create cannot mint an escalation-class account — but the
+// enable bit and the permission mask store as submitted.
 func AddAdmin(spec AdminSpec) (*model.User, error) {
 	spec.Username = normalizeUsername(spec.Username)
 	if spec.Username == "" {
@@ -249,15 +267,7 @@ func AddAdmin(spec AdminSpec) (*model.User, error) {
 		return nil, errors.New("password is required")
 	}
 	if spec.IsSuperAdmin {
-		// A super admin is never created through this path: promotion is a separate,
-		// deliberate act (UpdateAdmin in vpn-ui), so a misfiled create can't mint one.
-		return nil, ErrUnrepresentableRole
-	}
-	if !spec.Enable {
-		return nil, ErrUnrepresentableRole
-	}
-	if spec.Permissions != 0 {
-		return nil, ErrUnrepresentableRole
+		return nil, errors.New("a super admin is created by promoting an existing admin, not by ticking the box on create")
 	}
 	username := spec.Username
 	db := vpn.DB()
@@ -273,8 +283,11 @@ func AddAdmin(spec AdminSpec) (*model.User, error) {
 		return nil, err
 	}
 	user := &model.User{
-		Username: username,
-		Password: hash,
+		Username:    username,
+		Password:    hash,
+		Nickname:    spec.Nickname,
+		Enable:      spec.Enable,
+		Permissions: spec.Permissions,
 	}
 	if err := db.Create(user).Error; err != nil {
 		return nil, err
@@ -288,11 +301,11 @@ func AddAdmin(spec AdminSpec) (*model.User, error) {
 // UpdateAdmin edits an admin. An empty password leaves the existing one alone, so
 // the UI can save inbound-grant changes without asking for a password.
 //
-// ADAPTATION: username / password / inbound grants are storable and are stored;
-// every role mutation (mask, enable, super-admin tick) is refused with
-// ErrUnrepresentableRole rather than dropped on the floor. Demoting or disabling
-// the last super admin is therefore unreachable-by-construction until the columns
-// wave, and the ErrLastSuperAdmin guard stays for that wave's swap-in.
+// The role mutations store with the user-roles columns: nickname, enable, the
+// super-admin tick and the mask are all written. Two guards stay: demoting or
+// disabling the LAST super admin is refused (an install must keep one), and the
+// super-admin flag is never set through this path upward for a reseller (the
+// Admins page cannot reach a reseller at all — the check below).
 func UpdateAdmin(id int, spec AdminSpec) error {
 	db := vpn.DB()
 	existing := &model.User{}
@@ -312,14 +325,16 @@ func UpdateAdmin(id int, spec AdminSpec) error {
 		return ErrAdminNotFound
 	}
 
-	if spec.IsSuperAdmin != FlagsForQuiet(id) {
-		return ErrUnrepresentableRole
-	}
-	if !spec.Enable {
-		return ErrUnrepresentableRole
-	}
-	if spec.Permissions != 0 {
-		return ErrUnrepresentableRole
+	// A disable or a demotion of the last super admin must refuse. A promotion of
+	// a plain admin to a second super admin is exactly what the tick is for.
+	if existing.IsSuperAdmin && (!spec.IsSuperAdmin || !spec.Enable) {
+		last, err := isLastSuperAdmin(db, id)
+		if err != nil {
+			return err
+		}
+		if last {
+			return ErrLastSuperAdmin
+		}
 	}
 
 	spec.Username = normalizeUsername(spec.Username)
@@ -335,7 +350,11 @@ func UpdateAdmin(id int, spec AdminSpec) error {
 	}
 
 	updates := map[string]any{
-		"username": spec.Username,
+		"username":       spec.Username,
+		"nickname":       spec.Nickname,
+		"enable":         spec.Enable,
+		"is_super_admin": spec.IsSuperAdmin,
+		"permissions":    int64(spec.Permissions),
 	}
 	if spec.Password != "" {
 		hash, err := crypto.HashPasswordAsBcrypt(spec.Password)

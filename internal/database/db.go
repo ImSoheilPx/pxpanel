@@ -194,6 +194,9 @@ func initModels() error {
 	if err := dropLegacyForeignKeys(); err != nil {
 		return err
 	}
+	if err := backfillUserRoles(); err != nil {
+		return err
+	}
 	if err := removeTelemtInbounds(); err != nil {
 		return err
 	}
@@ -286,6 +289,30 @@ func dropLegacyForeignKeys() error {
 	if err := db.Exec("ALTER TABLE client_traffics DROP CONSTRAINT IF EXISTS fk_inbounds_client_stats").Error; err != nil {
 		log.Printf("Error dropping legacy foreign key fk_inbounds_client_stats: %v", err)
 		return err
+	}
+	return nil
+}
+
+// backfillUserRoles seeds the user-roles columns on databases that predate
+// them. AutoMigrate adds the columns with safe defaults (enable=true, no
+// super-admin, empty mask); what defaults cannot express is WHICH existing user
+// was the super admin under the derived lowest-id rule. Without the backfill an
+// upgrade would leave every admin unflagged: nobody could manage admins or
+// reach escalation-class endpoints until someone hand-wrote an UPDATE. The
+// lowest-id user inherits the super-admin flag exactly as the derivation used
+// to resolve it; newer users stay plain admins with an empty mask.
+func backfillUserRoles() error {
+	var anySuper int64
+	if err := db.Model(&model.User{}).Where("is_super_admin = ?", true).Count(&anySuper).Error; err != nil {
+		return err
+	}
+	if anySuper > 0 {
+		return nil // already seeded; never re-derive, the operator may have moved it
+	}
+	res := db.Exec("UPDATE users SET is_super_admin = true WHERE id = (SELECT MIN(id) FROM users)")
+	if res.Error != nil {
+		log.Printf("Error backfilling user roles (super admin flag): %v", res.Error)
+		return res.Error
 	}
 	return nil
 }

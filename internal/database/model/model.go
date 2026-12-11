@@ -47,6 +47,17 @@ type User struct {
 	Username   string `json:"username"`
 	Password   string `json:"password"`
 	LoginEpoch int64  `json:"-" gorm:"default:0"`
+
+	// The user-roles wave: the four role fields vpn-ui carried on its User row.
+	// They snapshot exactly what AdminFlags (permission.go) holds, and
+	// adminaccess.FlagsFor reads them instead of deriving roles from shape.
+	// Permissions is the int64 bitmask from permission.go — bits are a storage
+	// detail, the slug list is the wire contract, so APPEND new bits, never
+	// insert.
+	Nickname     string     `json:"-" gorm:"default:''"`
+	Enable       bool       `json:"-" gorm:"default:true"`
+	IsSuperAdmin bool       `json:"-" gorm:"default:false"`
+	Permissions  Permission `json:"-" gorm:"default:0"`
 }
 
 // Inbound represents an Xray inbound configuration with traffic statistics and settings.
