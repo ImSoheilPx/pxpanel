@@ -6,6 +6,7 @@ package adminaccess
 // refusing them. These run against CGO sqlite like the other adminaccess tests.
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -117,12 +118,12 @@ func TestUpdateAdminRefusesDisablingLastSuperAdmin(t *testing.T) {
 
 	// Disabling the only super admin must refuse.
 	err = UpdateAdmin(first.Id, AdminSpec{Username: "root", Enable: false, IsSuperAdmin: true})
-	if err != ErrLastSuperAdmin {
+	if !errors.Is(err, ErrLastSuperAdmin) {
 		t.Fatalf("disabling the last super admin must refuse, got %v", err)
 	}
 	// Demoting the only one too.
 	err = UpdateAdmin(first.Id, AdminSpec{Username: "root", Enable: true, IsSuperAdmin: false})
-	if err != ErrLastSuperAdmin {
+	if !errors.Is(err, ErrLastSuperAdmin) {
 		t.Fatalf("demoting the last super admin must refuse, got %v", err)
 	}
 
@@ -160,7 +161,7 @@ func TestDeleteAdminRefusesLastSuperAdmin(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("promote: %v", err)
 	}
-	if err := DeleteAdmin(first.Id); err != ErrLastSuperAdmin {
+	if err := DeleteAdmin(first.Id); !errors.Is(err, ErrLastSuperAdmin) {
 		t.Fatalf("deleting the only super admin must refuse, got %v", err)
 	}
 	second, err := AddAdmin(AdminSpec{Username: "ops", Password: "pw", Enable: true})
