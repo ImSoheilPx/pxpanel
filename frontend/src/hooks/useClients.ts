@@ -93,7 +93,10 @@ export interface ClientSpeedEntry {
   down: number;
 }
 
-type ClientSpeedSource = 'xray' | 'tuic' | 'node';
+// One entry per speed origin: the local Xray poll, the TUIC job, managed-node
+// syncs, and the mtg (mtproto) sidecar scrape. Sources stay separate until the
+// combined map so one poller's snapshot can never clobber another's.
+type ClientSpeedSource = 'xray' | 'tuic' | 'node' | 'mtproto';
 
 type ClientStatRow = ClientTraffic & { email?: string };
 
@@ -304,6 +307,7 @@ export function useClients(options: UseClientsOptions = {}) {
     xray: 0,
     tuic: 0,
     node: 0,
+    mtproto: 0,
   });
   const clientSpeed = useMemo(() => {
     const combined: Record<string, ClientSpeedEntry> = {};
@@ -774,7 +778,9 @@ export function useClients(options: UseClientsOptions = {}) {
         // React bail out of the update instead of re-rendering the table.
         const next: Record<string, ClientSpeedEntry> = {};
         const source: ClientSpeedSource =
-          p.clientTrafficSource === 'tuic' || p.clientTrafficSource === 'node'
+          p.clientTrafficSource === 'tuic' ||
+          p.clientTrafficSource === 'node' ||
+          p.clientTrafficSource === 'mtproto'
             ? p.clientTrafficSource
             : 'xray';
         const sampleIntervalMs =

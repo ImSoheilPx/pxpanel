@@ -155,6 +155,45 @@ describe('client summary always reflects the server, never a client_stats recomp
     expect(result.current.clientSpeed['shared@example.test']).toEqual({ up: 10, down: 5 });
   });
 
+  it('keeps mtproto (mtg sidecar) speeds separate from local Xray samples', async () => {
+    const result = await loadedHook();
+
+    act(() => {
+      result.current.applyTrafficEvent({
+        clientTrafficSource: 'mtproto',
+        clientTrafficIntervalMs: 10_000,
+        clientTraffics: [{ email: 'tg@example.test', up: 400, down: 900 }],
+      });
+    });
+    expect(result.current.clientSpeed['tg@example.test']).toEqual({ up: 40, down: 90 });
+
+    // An idle local Xray poll must not wipe the mtproto sample.
+    act(() => {
+      result.current.applyTrafficEvent({ clientTraffics: [] });
+    });
+    expect(result.current.clientSpeed['tg@example.test']).toEqual({ up: 40, down: 90 });
+
+    // Both sources contribute to the combined per-client speed: the xray delta
+    // (100/5s = 20) stacks on top of the held mtproto sample (40/90).
+    act(() => {
+      result.current.applyTrafficEvent({
+        clientTraffics: [{ email: 'tg@example.test', up: 100, down: 100 }],
+      });
+    });
+    expect(result.current.clientSpeed['tg@example.test']).toEqual({ up: 60, down: 110 });
+
+    // An empty mtproto window retires only the mtproto sample; the last xray
+    // sample (100/5s) keeps standing.
+    act(() => {
+      result.current.applyTrafficEvent({
+        clientTrafficSource: 'mtproto',
+        clientTrafficIntervalMs: 10_000,
+        clientTraffics: [],
+      });
+    });
+    expect(result.current.clientSpeed['tg@example.test']).toEqual({ up: 20, down: 20 });
+  });
+
   it('keeps node-sourced speeds separate from local Xray samples', async () => {
     const result = await loadedHook();
 

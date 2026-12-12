@@ -2,8 +2,10 @@ package job
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ImSoheilPx/pxpanel/internal/mtproto"
+	"github.com/ImSoheilPx/pxpanel/internal/xray"
 )
 
 // The speed broadcast is the only thing the inbounds list shows for non-routed
@@ -12,6 +14,47 @@ import (
 
 func inst(tag string) *mtproto.Instance {
 	return &mtproto.Instance{Id: 1, Tag: tag}
+}
+
+// The Clients page speed column reads the same clientTraffics event shape the
+// Xray/TUIC/node pollers emit; the mtg sidecar must present its per-client
+// deltas under its own source key so no poller clobbers another.
+func TestMtprotoClientSpeedPayloadTagsSourceAndWindow(t *testing.T) {
+	traffics := []*xray.ClientTraffic{{Email: "tg@x", Up: 400, Down: 900}}
+
+	payload := mtprotoClientSpeedPayload(traffics, 10*time.Second)
+	if payload["clientTrafficSource"] != "mtproto" {
+		t.Fatalf("source = %v, want mtproto", payload["clientTrafficSource"])
+	}
+	if payload["clientTrafficIntervalMs"] != int64(10_000) {
+		t.Fatalf("intervalMs = %v, want 10000", payload["clientTrafficIntervalMs"])
+	}
+	rows, ok := payload["clientTraffics"].([]*xray.ClientTraffic)
+	if !ok || len(rows) != 1 || rows[0].Email != "tg@x" || rows[0].Up != 400 || rows[0].Down != 900 {
+		t.Fatalf("client rows = %#v", payload["clientTraffics"])
+	}
+
+	// A zero/negative window clamps to 1ms rather than dividing by zero.
+	payload = mtprotoClientSpeedPayload(traffics, 0)
+	if payload["clientTrafficIntervalMs"] != int64(1) {
+		t.Fatalf("clamped intervalMs = %v, want 1", payload["clientTrafficIntervalMs"])
+	}
+}
+
+func TestMtprotoSpeedSampleIntervalFallsBackToCadence(t *testing.T) {
+	if got := mtprotoSpeedSampleInterval(time.Time{}, time.Now()); got != defaultMtprotoSpeedSampleInterval {
+		t.Fatalf("first scrape interval = %v, want the cadence default", got)
+	}
+	earlier := time.Now().Add(-30 * time.Second)
+	if got := mtprotoSpeedSampleInterval(earlier, time.Now()); got <= 25*time.Second || got >= 40*time.Second {
+		t.Fatalf("measured interval = %v, want ~30s", got)
+	}
+	// A clock that did not advance (NTP step back) must not produce a negative
+	// window either.
+	now := time.Now()
+	if got := mtprotoSpeedSampleInterval(now.Add(time.Second), now); got != defaultMtprotoSpeedSampleInterval {
+		t.Fatalf("non-advancing clock interval = %v, want the cadence default", got)
+	}
 }
 
 func TestMtprotoSpeedTrafficsIncludesIdleInbounds(t *testing.T) {

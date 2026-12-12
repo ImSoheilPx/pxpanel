@@ -125,9 +125,9 @@ const trafficPayloadSchema = {
     clientTraffics: { type: 'array', items: { $ref: '#/components/schemas/ClientTraffic' } },
     clientTrafficSource: {
       type: 'string',
-      enum: ['xray', 'tuic', 'node'],
+      enum: ['xray', 'tuic', 'node', 'mtproto'],
       description:
-        'Present for native TUIC samples and for clients served by managed nodes; omitted Xray samples default to xray.',
+        'Present for native TUIC samples, for clients served by managed nodes, and for mtproto (mtg sidecar) samples; omitted Xray samples default to xray.',
     },
     clientTrafficIntervalMs: {
       type: 'integer',
